@@ -1,13 +1,7 @@
-
 """
-Module: pipeline_logger.py
+Reusable execution logger for mathematical computing pipelines.
 
-Purpose:
-    Configure reproducible execution logging
-    for the quadratic analysis pipeline.
-
-Log destination:
-    logs/quadratic_analysis.log
+Supports separate log files for different analysis modules.
 """
 
 import logging
@@ -17,25 +11,37 @@ from pathlib import Path
 def configure_logger(
     log_directory: str | Path,
     logger_name: str = "quadratic_analysis",
+    log_filename: str = "quadratic_analysis.log",
 ) -> logging.Logger:
     """
-    Configure a logger that writes to a file and terminal.
+    Configure a logger that writes to a file and the terminal.
 
-    Existing handlers are removed to prevent duplicate
-    log messages when this function is called repeatedly.
+    Existing handlers are removed to prevent duplicate messages.
 
     Parameters
     ----------
     log_directory : str or Path
         Directory where the log file will be stored.
     logger_name : str
-        Name identifying this pipeline's logger.
+        Unique name identifying the pipeline logger.
+    log_filename : str
+        Name of the log file.
 
     Returns
     -------
     logging.Logger
         Configured logger instance.
     """
+
+    if not isinstance(logger_name, str) or not logger_name.strip():
+        raise ValueError("logger_name must be a non-empty string.")
+
+    if (
+        not isinstance(log_filename, str)
+        or not log_filename.strip()
+        or Path(log_filename).name != log_filename
+    ):
+        raise ValueError("log_filename must be a valid filename.")
 
     destination = Path(log_directory)
     destination.mkdir(parents=True, exist_ok=True)
@@ -44,7 +50,7 @@ def configure_logger(
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
-    # Remove previous handlers to avoid duplicate messages.
+    # Remove old handlers to avoid duplicate messages.
     for handler in logger.handlers[:]:
         handler.close()
         logger.removeHandler(handler)
@@ -54,15 +60,13 @@ def configure_logger(
         datefmt="%Y-%m-%d %H:%M:%S",
     )
 
-    # Write logs to a persistent file.
     file_handler = logging.FileHandler(
-        destination / "quadratic_analysis.log",
+        destination / log_filename,
         encoding="utf-8",
     )
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(formatter)
 
-    # Also display log messages in the terminal.
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
     console_handler.setFormatter(formatter)

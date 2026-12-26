@@ -40,6 +40,26 @@ Features:
 - Absolute and normalized residual verification
 - Automated tests
 
+### Module 03 — Higher-Degree Polynomial Equations
+
+Implements exact rational-root extraction for polynomials with integer coefficients.
+
+Features:
+- Rational Root Theorem and candidate generation
+- Exact rational arithmetic using fractions
+- Synthetic division and zero-root extraction
+- Repeated roots and multiplicity analysis
+- Polynomial evaluation using Horner's method
+- Numerical residual verification
+- Identification of unresolved polynomial factors
+- PNG and interactive Plotly visualizations
+- JSON and CSV exports
+- HTML analysis reports
+- Unique execution archives and environment metadata
+- SHA-256 input and output integrity verification
+
+**Limitation:** This module extracts rational roots exactly. It does not claim to find every irrational or complex root.
+
 ## Project Structure
 
 ```text
@@ -73,7 +93,7 @@ mathematical-computing-lab/
 Development environment: Python 3.13.
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone https://github.com/Rashmith77/codes.git mathematical-computing-lab
 cd mathematical-computing-lab
 
 python3 -m venv .venv
@@ -88,27 +108,49 @@ python -m pip install -r requirements.txt
 python -m src.polynomial.run_quadratic_analysis
 ```
 
+## Run the Higher-Degree Polynomial Analysis
+
+```bash
+python -m src.polynomial.run_polynomial_analysis
+```
+
 ## Run Tests
 
 ```bash
 python -m pytest -v
 ```
 
-The latest recorded test run passed all 19 tests.
+Latest recorded test result: **180 passed**.
 
 ## Generated Outputs
 
-- `data/processed/` — JSON and CSV numerical results.
+The pipelines generate the following outputs:
+
+- `data/processed/` — JSON and CSV numerical results (local runtime output).
+- `data/raw/polynomial_runs/` — Run-specific inputs, metadata and archived outputs.
 - `results/figures/` — PNG figures.
 - `results/html/` — Interactive Plotly visualizations.
 - `results/reports/` — HTML analysis reports.
-- `logs/` — Execution logs.
+- `logs/` — Execution logs (local runtime output).
+
+Runtime data, archives and logs are excluded from Git tracking.
 
 ## Documentation
 
-- `docs/theory/` — Mathematical foundations.
-- `docs/algorithms/` — Algorithm design and pseudocode.
-- `docs/methodology/` — Computational methods and results.
+### Central index
+- [Theory Index](docs/theory.md)
+
+### Module 02 — Quadratic Equations
+- [Theory](docs/theory/quadratic_equations.md)
+- [Algorithm](docs/algorithms/quadratic_solver_algorithm.md)
+- [Methodology](docs/methodology/quadratic_solver_methodology.md)
+- [Results](docs/methodology/quadratic_solver_results.md)
+
+### Module 03 — Higher-Degree Polynomial Equations
+- [Theory](docs/theory/general_polynomial_equations.md)
+- [Algorithm](docs/algorithms/general_polynomial_algorithm.md)
+- [Methodology](docs/methodology/general_polynomial_methodology.md)
+- [Results](docs/methodology/general_polynomial_results.md)
 
 ## Development Philosophy
 

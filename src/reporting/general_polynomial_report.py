@@ -1,0 +1,501 @@
+"""
+Module: general_polynomial_report.py
+
+Purpose:
+    Generate an HTML report for general polynomial analysis.
+
+Includes:
+    - Polynomial definition and degree.
+    - Exact rational roots and multiplicities.
+    - Numerical residual verification.
+    - Remaining unresolved polynomial.
+    - Embedded PNG visualization.
+    - Relative link to interactive HTML visualization.
+    - Algorithm scope and limitations.
+"""
+
+import base64
+import html
+import math
+import os
+from fractions import Fraction
+from pathlib import Path
+from numbers import Integral
+
+
+def _format_number(value):
+    """Format integers and exact rational numbers."""
+
+    if isinstance(value, Fraction):
+        if value.denominator == 1:
+            return str(value.numerator)
+
+        return f"{value.numerator}/{value.denominator}"
+
+    return str(value)
+
+
+def _format_polynomial(coefficients):
+    """
+    Format descending-order polynomial coefficients.
+
+    Example:
+        [1, -2, 0, 1] -> x^3 - 2x^2 + 1
+    """
+
+    degree = len(coefficients) - 1
+    terms = []
+
+    for index, coefficient in enumerate(coefficients):
+        coefficient = Fraction(coefficient)
+
+        if coefficient == 0:
+            continue
+
+        power = degree - index
+        magnitude = abs(coefficient)
+
+        if power == 0:
+            term = _format_number(magnitude)
+        elif power == 1:
+            term = "x" if magnitude == 1 else (
+                f"{_format_number(magnitude)}x"
+            )
+        else:
+            term = "x" + f"^{power}" if magnitude == 1 else (
+                f"{_format_number(magnitude)}x^{power}"
+            )
+
+        if not terms:
+            terms.append(
+                ("-" if coefficient < 0 else "") + term
+            )
+        else:
+            sign = " - " if coefficient < 0 else " + "
+            terms.append(sign + term)
+
+    return "".join(terms) if terms else "0"
+
+
+def generate_general_polynomial_report(
+    result: dict,
+    png_path: Path,
+    interactive_html_path: Path,
+    output_path: Path,
+) -> Path:
+    """
+    Generate a general polynomial HTML analysis report.
+
+    Parameters
+    ----------
+    result : dict
+        Output returned by analyze_polynomial().
+    png_path : Path
+        Static PNG visualization.
+    interactive_html_path : Path
+        Interactive HTML visualization.
+    output_path : Path
+        Destination HTML report.
+
+    Returns
+    -------
+    Path
+        Path to the generated report.
+    """
+
+    if not isinstance(result, dict):
+        raise TypeError("Result must be a dictionary.")
+
+    required_keys = {
+        "coefficients",
+        "degree",
+        "rational_roots",
+        "verification",
+        "remaining_polynomial_coefficients",
+        "remaining_degree",
+        "complete",
+        "classification",
+    }
+
+    missing_keys = required_keys.difference(result)
+
+    if missing_keys:
+        raise ValueError(
+            f"Missing required result fields: {sorted(missing_keys)}"
+        )
+
+    coefficients = result["coefficients"]
+    roots = result["rational_roots"]
+    verification = result["verification"]
+    remaining = result["remaining_polynomial_coefficients"]
+
+    if not isinstance(coefficients, list) or not coefficients:
+        raise ValueError("Coefficients must be a non-empty list.")
+
+    if not isinstance(roots, list):
+        raise ValueError("Rational roots must be a list.")
+
+    if not isinstance(verification, list):
+        raise ValueError("Verification must be a list.")
+
+    if not isinstance(remaining, list) or not remaining:
+        raise ValueError("Remaining polynomial must be a non-empty list.")
+
+    if len(roots) != len(verification):
+        raise ValueError(
+            "Root and verification entries must have matching lengths."
+        )
+
+    degree = result["degree"]
+    remaining_degree = result["remaining_degree"]
+
+    if (
+        isinstance(degree, bool)
+        or not isinstance(degree, Integral)
+        or degree != len(coefficients) - 1
+    ):
+        raise ValueError(
+            "Reported degree does not match the polynomial coefficients."
+        )
+
+    if (
+        isinstance(remaining_degree, bool)
+        or not isinstance(remaining_degree, Integral)
+        or remaining_degree != len(remaining) - 1
+    ):
+        raise ValueError(
+            "Reported remaining degree does not match the remaining polynomial."
+        )
+
+    if not isinstance(result["complete"], bool):
+        raise ValueError("'complete' must be a boolean.")
+
+    for root in roots:
+        if not isinstance(root, dict):
+            raise ValueError("Each root entry must be a dictionary.")
+
+        if not {"value", "multiplicity"}.issubset(root):
+            raise ValueError("Invalid rational-root entry.")
+
+        if not isinstance(root["value"], Fraction):
+            raise ValueError("Root values must be Fraction objects.")
+
+        multiplicity = root["multiplicity"]
+
+        if (
+            isinstance(multiplicity, bool)
+            or not isinstance(multiplicity, int)
+            or multiplicity < 1
+        ):
+            raise ValueError("Multiplicity must be a positive integer.")
+
+    for item in verification:
+        if not isinstance(item, dict):
+            raise ValueError("Each verification entry must be a dictionary.")
+
+        if not {
+            "root", "multiplicity", "absolute_residual"
+        }.issubset(item):
+            raise ValueError("Invalid verification entry.")
+
+        residual = item["absolute_residual"]
+
+        if (
+            isinstance(residual, bool)
+            or not isinstance(residual, (int, float))
+            or not math.isfinite(residual)
+            or residual < 0
+        ):
+            raise ValueError(
+                "Residuals must be finite and non-negative."
+            )
+
+        multiplicity = item["multiplicity"]
+
+        if (
+            isinstance(multiplicity, bool)
+            or not isinstance(multiplicity, Integral)
+            or multiplicity < 1
+        ):
+            raise ValueError(
+                "Verification multiplicity must be a positive integer."
+            )
+
+    # Ensure numerical verification corresponds to the exact roots.
+    for root, item in zip(roots, verification):
+        if root["value"] != item["root"]:
+            raise ValueError(
+                "Verification root does not match the corresponding rational root."
+            )
+
+        if int(root["multiplicity"]) != int(item["multiplicity"]):
+            raise ValueError(
+                "Verification multiplicity does not match the corresponding rational root."
+            )
+
+    png_path = Path(png_path)
+    interactive_html_path = Path(interactive_html_path)
+    output_path = Path(output_path)
+
+    if not png_path.is_file():
+        raise FileNotFoundError(
+            f"PNG visualization not found: {png_path}"
+        )
+
+    if not interactive_html_path.is_file():
+        raise FileNotFoundError(
+            f"Interactive visualization not found: {interactive_html_path}"
+        )
+
+    # Embed the PNG so the report remains portable.
+    image_data = base64.b64encode(
+        png_path.read_bytes()
+    ).decode("ascii")
+
+    # Calculate a relative link to the interactive plot.
+    relative_path = os.path.relpath(
+        interactive_html_path.resolve(),
+        output_path.parent.resolve(),
+    )
+
+    interactive_link = html.escape(
+        Path(relative_path).as_posix(),
+        quote=True,
+    )
+
+    polynomial = html.escape(
+        _format_polynomial(coefficients)
+    )
+
+    # Build rational-root table.
+    root_rows = ""
+
+    for root in roots:
+        root_value = html.escape(
+            _format_number(root["value"])
+        )
+
+        root_rows += (
+            "<tr>"
+            f"<td>{root_value}</td>"
+            f"<td>{root['multiplicity']}</td>"
+            "</tr>"
+        )
+
+    if not root_rows:
+        root_rows = (
+            '<tr><td colspan="2">No rational roots discovered.</td></tr>'
+        )
+
+    # Build numerical verification table.
+    verification_rows = ""
+
+    for index, item in enumerate(verification, start=1):
+        root_value = html.escape(
+            _format_number(item["root"])
+        )
+
+        verification_rows += (
+            "<tr>"
+            f"<td>{index}</td>"
+            f"<td>{root_value}</td>"
+            f"<td>{item['multiplicity']}</td>"
+            f"<td>{item['absolute_residual']:.6e}</td>"
+            "</tr>"
+        )
+
+    if not verification_rows:
+        verification_rows = (
+            '<tr><td colspan="4">No roots available for verification.</td></tr>'
+        )
+
+    remaining_polynomial = html.escape(
+        _format_polynomial(remaining)
+    )
+
+    classification = html.escape(
+        str(result["classification"])
+    )
+
+    if result["complete"]:
+        completion_message = (
+            "All nonconstant factors were extracted as rational "
+            "linear factors."
+        )
+    else:
+        completion_message = (
+            "A nonconstant polynomial factor remains. It may contain "
+            "irrational or complex roots."
+        )
+
+    completion_message = html.escape(completion_message)
+
+    output_path.parent.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
+
+    report_content = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>General Polynomial Analysis Report</title>
+
+    <style>
+        body {{
+            font-family: Arial, sans-serif;
+            max-width: 1100px;
+            margin: 40px auto;
+            padding: 0 24px;
+            line-height: 1.6;
+            color: #222;
+        }}
+
+        h1, h2 {{
+            color: #17365d;
+        }}
+
+        table {{
+            border-collapse: collapse;
+            width: 100%;
+            margin: 20px 0;
+        }}
+
+        th, td {{
+            border: 1px solid #ccc;
+            padding: 10px;
+            text-align: left;
+        }}
+
+        th {{
+            background: #edf2f7;
+        }}
+
+        .figure {{
+            width: 100%;
+            max-width: 900px;
+            height: auto;
+        }}
+
+        .equation {{
+            font-size: 1.2em;
+            font-weight: bold;
+            overflow-wrap: anywhere;
+        }}
+
+        .notice {{
+            background: #f3f5f8;
+            padding: 15px;
+            border-left: 4px solid #607d9b;
+        }}
+    </style>
+</head>
+
+<body>
+
+<h1>General Polynomial Analysis Report</h1>
+
+<h2>1. Problem Definition</h2>
+
+<p class="equation">
+    P(x) = {polynomial} = 0
+</p>
+
+<p>Polynomial degree: {result["degree"]}</p>
+
+<h2>2. Rational Root Analysis</h2>
+
+<p>Classification: {classification}</p>
+
+<table>
+    <tr>
+        <th>Exact rational root</th>
+        <th>Multiplicity</th>
+    </tr>
+    {root_rows}
+</table>
+
+<h2>3. Numerical Verification</h2>
+
+<table>
+    <tr>
+        <th>Root index</th>
+        <th>Root</th>
+        <th>Multiplicity</th>
+        <th>Absolute residual</th>
+    </tr>
+    {verification_rows}
+</table>
+
+<p>
+    The absolute residual measures the magnitude of P(r)
+    when the original polynomial is evaluated numerically
+    at the discovered root r.
+</p>
+
+<h2>4. Remaining Polynomial</h2>
+
+<p class="equation">
+    Remaining factor: {remaining_polynomial}
+</p>
+
+<p>Remaining degree: {result["remaining_degree"]}</p>
+
+<div class="notice">
+    {completion_message}
+</div>
+
+<h2>5. Static Visualization</h2>
+
+<img
+    class="figure"
+    src="data:image/png;base64,{image_data}"
+    alt="General polynomial plot"
+>
+
+<h2>6. Interactive Visualization</h2>
+
+<p>
+    <a href="{interactive_link}" target="_blank" rel="noopener noreferrer">
+        Open interactive polynomial visualization
+    </a>
+</p>
+
+<h2>7. Algorithm Scope and Limitations</h2>
+
+<ul>
+    <li>
+        Rational roots are discovered using the Rational Root Theorem
+        and exact synthetic division.
+    </li>
+    <li>
+        Repeated rational roots are recorded with their multiplicities.
+    </li>
+    <li>
+        The algorithm does not guarantee discovery of irrational
+        or complex roots.
+    </li>
+    <li>
+        Numerical residuals use floating-point polynomial evaluation.
+    </li>
+</ul>
+
+<h2>8. Interpretation</h2>
+
+<p>
+    This analysis identifies rational roots that can be extracted
+    exactly. The remaining polynomial indicates whether additional
+    numerical root-finding methods may be required.
+</p>
+
+</body>
+</html>
+"""
+
+    output_path.write_text(
+        report_content,
+        encoding="utf-8",
+    )
+
+    return output_path

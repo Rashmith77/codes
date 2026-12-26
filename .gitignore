@@ -25,3 +25,8 @@ htmlcov/
 # Temporary files
 *.tmp
 *.bak
+
+# Generated runtime data
+/data/raw/polynomial_runs/
+/data/processed/
+/logs/
