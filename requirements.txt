@@ -1,0 +1,9 @@
+# Numerical computing
+numpy==2.5.5
+
+# Scientific visualization
+matplotlib==3.11.2
+plotly==7.3.0
+
+# Automated testing
+pytest==9.2.0

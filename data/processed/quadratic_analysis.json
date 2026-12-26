@@ -1,0 +1,23 @@
+{
+    "equation": {
+        "a": 1.0,
+        "b": -5.0,
+        "c": 6.0
+    },
+    "discriminant": 1.0,
+    "classification": "Two distinct real roots",
+    "roots": [
+        {
+            "real": 3.0,
+            "imaginary": 0.0
+        },
+        {
+            "real": 2.0,
+            "imaginary": 0.0
+        }
+    ],
+    "residuals": [
+        0.0,
+        0.0
+    ]
+}
