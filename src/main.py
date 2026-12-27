@@ -1,82 +1,54 @@
+"""
+Main public interface for the mathematical computing laboratory.
+
+This module re-exports the linear algebra operations so that existing
+programs can continue importing functions from src.main.
+"""
 
 import numpy as np
 
+from src.linear_algebra.basic_operations.matrix_arithmetic import (
+    matrix_add,
+    matrix_subtract,
+    matrix_multiply,
+    scalar_multiply,
+    matrix_transpose,
+    matrix_conjugate_transpose,
+    matrix_trace,
+    matrix_determinant,
+    matrix_slogdet,
+    matrix_inverse,
+    matrix_norm,
+    identity_matrix,
+    zero_matrix,
+)
 
-# =====================================
-# MATRIX ALGEBRA MODULE
-# =====================================
-
-def matrix_add(A, B):
-    """Add two matrices."""
-    if A.shape != B.shape:
-        raise ValueError("Matrices must have the same dimensions.")
-
-    return A + B
-
-
-def matrix_subtract(A, B):
-    """Subtract matrix B from matrix A."""
-    if A.shape != B.shape:
-        raise ValueError("Matrices must have the same dimensions.")
-
-    return A - B
-
-
-def matrix_multiply(A, B):
-    """Multiply two matrices."""
-    if A.shape[1] != B.shape[0]:
-        raise ValueError("Incompatible matrix dimensions.")
-
-    return A @ B
-
-
-def matrix_determinant(A):
-    """Calculate the determinant of a square matrix."""
-    if A.shape[0] != A.shape[1]:
-        raise ValueError("Determinant requires a square matrix.")
-
-    return np.linalg.det(A)
-
-
-def matrix_inverse(A):
-    """Calculate the inverse of a square matrix."""
-    if A.shape[0] != A.shape[1]:
-        raise ValueError("Inverse requires a square matrix.")
-
-    if np.isclose(np.linalg.det(A), 0):
-        raise ValueError("Matrix is singular. Inverse does not exist.")
-
-    return np.linalg.inv(A)
-
-
-# =====================================
-# MAIN PROGRAM
-# =====================================
 
 def main():
+    """Demonstrate the basic linear algebra operations."""
 
     A = np.array([
-        [2, 3],
-        [1, 4]
-    ], dtype=float)
+        [1.0, 2.0],
+        [3.0, 4.0]
+    ])
 
     B = np.array([
-        [3, 1],
-        [5, 2]
-    ], dtype=float)
+        [5.0, 6.0],
+        [7.0, 8.0]
+    ])
 
-    print("Matrix A:\n", A)
-    print("\nMatrix B:\n", B)
+    print("MATRIX A:\n", A)
+    print("\nMATRIX B:\n", B)
 
-    print("\nAddition:\n", matrix_add(A, B))
-    print("\nSubtraction:\n", matrix_subtract(A, B))
-    print("\nMultiplication:\n", matrix_multiply(A, B))
-
-    print("\nDeterminant of A:", matrix_determinant(A))
-
-    print("\nInverse of A:\n", matrix_inverse(A))
+    print("\nADDITION:\n", matrix_add(A, B))
+    print("\nSUBTRACTION:\n", matrix_subtract(A, B))
+    print("\nMULTIPLICATION:\n", matrix_multiply(A, B))
+    print("\nTRANSPOSE:\n", matrix_transpose(A))
+    print("\nTRACE:", matrix_trace(A))
+    print("\nDETERMINANT:", matrix_determinant(A))
+    print("\nINVERSE:\n", matrix_inverse(A))
+    print("\nFROBENIUS NORM:", matrix_norm(A, ord="fro"))
 
 
 if __name__ == "__main__":
     main()
-

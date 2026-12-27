@@ -30,3 +30,23 @@ htmlcov/
 /data/raw/polynomial_runs/
 /data/processed/
 /logs/
+
+# Generated Python package metadata
+*.egg-info/
+
+# macOS metadata
+.DS_Store
+
+# Generated interactive visualizations
+/results/linear_algebra/html/
+
+# Local reproducibility archives
+/results/linear_algebra/archives/
+
+# Keep only the latest linear algebra demonstration outputs in Git.
+results/linear_algebra/figures/*.png
+!results/linear_algebra/figures/linear_algebra_20261227_181940_eeb46c6a_transformations.png
+!results/linear_algebra/figures/linear_algebra_20261227_181940_eeb46c6a_quantum_quadratic_forms.png
+
+results/linear_algebra/reports/*.html
+!results/linear_algebra/reports/linear_algebra_report_20261227_224343.html
