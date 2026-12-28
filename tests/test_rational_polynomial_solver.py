@@ -5,7 +5,6 @@ from fractions import Fraction
 from src.polynomial.rational_polynomial_solver import (
     solve_rational_polynomial,
 )
-from src.polynomial.rational_polynomial_solver import solve_rational_polynomial
 
 def test_three_distinct_rational_roots():
     result = solve_rational_polynomial([1, -4, 1, 6])
@@ -96,3 +95,26 @@ def test_polynomial_without_rational_roots():
     ]
     assert result["remaining_degree"] == 2
     assert result["complete"] is False
+
+
+
+def test_linear_polynomial_with_extremely_large_coefficients():
+    """Solve a linear polynomial without divisor enumeration."""
+    huge = 10**400
+
+    result = solve_rational_polynomial([huge, -huge])
+
+    assert result["rational_roots"] == [Fraction(1)]
+    assert result["complete"] is True
+    assert result["remaining_degree"] == 0
+
+
+def test_linear_polynomial_with_extremely_large_root():
+    """Return an exact root even when it is too large for a float."""
+    huge = 10**400
+
+    result = solve_rational_polynomial([1, -huge])
+
+    assert result["rational_roots"] == [Fraction(huge)]
+    assert result["complete"] is True
+    assert result["remaining_degree"] == 0

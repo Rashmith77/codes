@@ -19,7 +19,6 @@ from collections import Counter
 from fractions import Fraction
 from numbers import Integral
 
-from src.polynomial.polynomial_evaluator import evaluate_polynomial
 from src.polynomial.rational_polynomial_solver import (
     solve_rational_polynomial,
 )
@@ -63,6 +62,22 @@ def _validate_coefficients(coefficients):
         raise ValueError("The leading coefficient cannot be zero.")
 
     return normalized
+
+
+
+def _evaluate_polynomial_exact(coefficients, x):
+    """
+    Evaluate an integer polynomial at a rational point exactly.
+
+    Horner's method is performed entirely with Fraction arithmetic.
+    """
+
+    result = Fraction(coefficients[0])
+
+    for coefficient in coefficients[1:]:
+        result = result * x + coefficient
+
+    return result
 
 
 def _classify_rational_roots(roots):
@@ -132,15 +147,23 @@ def analyze_polynomial(coefficients):
 
         root = item["value"]
 
-        residual = evaluate_polynomial(
+        exact_residual = _evaluate_polynomial_exact(
             normalized,
-            float(root),
+            root,
         )
+
+        # Every extracted root must have an exact zero remainder.
+        # Keep the public residual field as a float for compatibility
+        # with existing reports and data exporters.
+        if exact_residual != 0:
+            raise ArithmeticError(
+                f"Exact root verification failed for root {root}."
+            )
 
         verification.append({
             "root": root,
             "multiplicity": item["multiplicity"],
-            "absolute_residual": abs(residual),
+            "absolute_residual": 0.0,
         })
 
     # 6. Preserve the unresolved polynomial exactly.

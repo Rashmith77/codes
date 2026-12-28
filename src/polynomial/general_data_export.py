@@ -43,30 +43,30 @@ def _to_finite_float(value, description):
 
 def _serialize_value(value):
     """Convert supported mathematical values into JSON-compatible data."""
-
     if isinstance(value, bool):
         return value
 
     if isinstance(value, Fraction):
+        try:
+            decimal_value = float(value)
+        except (OverflowError, ValueError):
+            decimal_value = None
+
+        if decimal_value is not None and not math.isfinite(decimal_value):
+            decimal_value = None
+
         return {
             "numerator": value.numerator,
             "denominator": value.denominator,
-            "decimal_value": _to_finite_float(
-                value, "Fraction decimal representation"
-            ),
+            "decimal_value": decimal_value,
+            "decimal_status": "finite" if decimal_value is not None else "overflow",
         }
 
     if isinstance(value, complex):
         if not math.isfinite(value.real) or not math.isfinite(value.imag):
             raise ValueError("Complex values must be finite.")
+        return {"real": value.real, "imaginary": value.imag}
 
-        return {
-            "real": value.real,
-            "imaginary": value.imag,
-        }
-
-    # Preserve integer values as JSON integers.
-    # Integral must be checked before Real because integers are also Real.
     if isinstance(value, Integral):
         return int(value)
 
@@ -74,37 +74,44 @@ def _serialize_value(value):
         return _to_finite_float(value, "Numerical value")
 
     if isinstance(value, dict):
-        return {
-            str(key): _serialize_value(item)
-            for key, item in value.items()
-        }
+        converted = {}
+        for key, item in value.items():
+            string_key = str(key)
+            if string_key in converted:
+                raise ValueError(f"Dictionary key collision after string conversion: {string_key!r}")
+            converted[string_key] = _serialize_value(item)
+        return converted
 
     if isinstance(value, (list, tuple)):
         return [_serialize_value(item) for item in value]
 
-    if value is None or isinstance(value, str) or isinstance(value, int):
+    if value is None or isinstance(value, str):
         return value
 
-    raise TypeError(
-        f"Unsupported data type for export: {type(value).__name__}"
-    )
+    raise TypeError(f"Unsupported data type for export: {type(value).__name__}")
 
 
 def _root_to_csv_fields(root):
     """Convert a root into CSV-friendly numerical components."""
-
     if isinstance(root, Fraction):
+        try:
+            real_value = float(root)
+        except OverflowError:
+            real_value = None
+
+        if real_value is not None and not math.isfinite(real_value):
+            real_value = None
+
         return {
             "root_type": "rational",
             "root_exact": f"{root.numerator}/{root.denominator}",
-            "root_real": float(root),
+            "root_real": real_value,
             "root_imaginary": 0.0,
         }
 
     if isinstance(root, complex):
         if not math.isfinite(root.real) or not math.isfinite(root.imag):
             raise ValueError("Complex roots must be finite.")
-
         return {
             "root_type": "complex",
             "root_exact": "",
@@ -114,7 +121,6 @@ def _root_to_csv_fields(root):
 
     if isinstance(root, Real) and not isinstance(root, bool):
         converted = _to_finite_float(root, "Real root")
-
         return {
             "root_type": "real",
             "root_exact": "",
@@ -122,9 +128,7 @@ def _root_to_csv_fields(root):
             "root_imaginary": 0.0,
         }
 
-    raise TypeError(
-        f"Unsupported root type: {type(root).__name__}"
-    )
+    raise TypeError(f"Unsupported root type: {type(root).__name__}")
 
 
 def _prepare_root_records(result):
@@ -196,6 +200,9 @@ def export_polynomial_results(
     """
     Export polynomial-analysis results to JSON and CSV.
 
+    Both outputs are prepared before destination files are replaced.
+    Each individual file is written through a temporary file.
+
     Returns
     -------
     dict
@@ -230,23 +237,15 @@ def export_polynomial_results(
 
     root_records = _prepare_root_records(result)
 
-    output_directory = Path(output_directory)
-    output_directory.mkdir(parents=True, exist_ok=True)
-
-    json_path = output_directory / f"{filename_stem}.json"
-    csv_path = output_directory / f"{filename_stem}.csv"
-
-    # Export the complete result while preserving exact fractions.
+    # Prepare all data before opening output files.
     serialized_result = _serialize_value(result)
 
-    with json_path.open("w", encoding="utf-8") as file:
-        json.dump(
-            serialized_result,
-            file,
-            indent=4,
-            ensure_ascii=False,
-            allow_nan=False,
-        )
+    json_content = json.dumps(
+        serialized_result,
+        indent=4,
+        ensure_ascii=False,
+        allow_nan=False,
+    ) + "\n"
 
     fieldnames = [
         "degree",
@@ -264,30 +263,49 @@ def export_polynomial_results(
     classification = result.get("classification", "")
     complete = result.get("complete", "")
 
-    with csv_path.open(
-        "w",
-        newline="",
-        encoding="utf-8",
-    ) as file:
+    rows = []
 
-        writer = csv.DictWriter(file, fieldnames=fieldnames)
-        writer.writeheader()
+    for index, record in enumerate(root_records, start=1):
+        row = {
+            "degree": degree,
+            "classification": classification,
+            "complete": complete,
+            "root_index": index,
+            "multiplicity": record["multiplicity"],
+        }
 
-        for index, record in enumerate(root_records, start=1):
+        row.update(_root_to_csv_fields(record["value"]))
+        rows.append(row)
 
-            row = {
-                "degree": degree,
-                "classification": classification,
-                "complete": complete,
-                "root_index": index,
-                "multiplicity": record["multiplicity"],
-            }
+    # Build CSV content in memory so conversion errors occur before writing.
+    import io
 
-            row.update(
-                _root_to_csv_fields(record["value"])
-            )
+    csv_buffer = io.StringIO(newline="")
+    writer = csv.DictWriter(csv_buffer, fieldnames=fieldnames)
+    writer.writeheader()
+    writer.writerows(rows)
+    csv_content = csv_buffer.getvalue()
 
-            writer.writerow(row)
+    output_directory = Path(output_directory)
+    output_directory.mkdir(parents=True, exist_ok=True)
+
+    json_path = output_directory / f"{filename_stem}.json"
+    csv_path = output_directory / f"{filename_stem}.csv"
+
+    json_temp_path = json_path.with_name(json_path.name + ".tmp")
+    csv_temp_path = csv_path.with_name(csv_path.name + ".tmp")
+
+    try:
+        json_temp_path.write_text(json_content, encoding="utf-8")
+        csv_temp_path.write_text(csv_content, encoding="utf-8")
+
+        json_temp_path.replace(json_path)
+        csv_temp_path.replace(csv_path)
+
+    except Exception:
+        json_temp_path.unlink(missing_ok=True)
+        csv_temp_path.unlink(missing_ok=True)
+        raise
 
     return {
         "json_path": json_path,

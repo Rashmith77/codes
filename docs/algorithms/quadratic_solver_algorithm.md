@@ -54,7 +54,7 @@ Direct evaluation of the quadratic formula can cause catastrophic cancellation w
 For real, distinct roots, we will use the stable formulation:
 
 \[
-q=-\frac12\left(b+\operatorname{sign}(b)\sqrt D\right)
+q=-\frac12\left(b+\operatorname{sign}_+(b)\sqrt D\right)
 \]
 
 The roots are then:
@@ -63,20 +63,22 @@ The roots are then:
 x_1=\frac qa,\qquad x_2=\frac cq
 \]
 
-Special cases, including repeated roots and complex roots, will be handled separately.
+Here, sign_+(b) is defined as +1 when b >= 0 and -1 when b < 0. Repeated and complex roots are handled separately.
 
 ## 5. Algorithm Workflow
 
 1. Receive coefficients \(a,b,c\).
-2. Validate that the coefficients are finite real numbers.
-3. Check that \(a\ne0\).
-4. Calculate the discriminant.
-5. Classify the roots.
-6. Calculate both roots using the appropriate numerical method.
-7. Evaluate the polynomial at each calculated root.
-8. Calculate verification residuals.
-9. Return structured results.
-10. Save the results for reporting and visualization.
+2. Validate coefficient types and finite values.
+3. Reject a zero leading coefficient.
+4. Convert the supplied floating-point coefficients into exact rational representations.
+5. Calculate the exact rational discriminant.
+6. Use its exact sign to classify the roots.
+7. Convert the discriminant to Decimal with precision 100.
+8. Calculate roots using the stable \(q\)-formulation, repeated-root formula, or complex-root formula.
+9. Convert the roots to finite floating-point values.
+10. Calculate squared polynomial residuals using exact rational arithmetic.
+11. Calculate absolute and normalized residuals.
+12. Return the structured results.
 
 ## 6. Pseudocode
 
@@ -84,58 +86,46 @@ Special cases, including repeated roots and complex roots, will be handled separ
 START
 
     INPUT a, b, c
-
-    VALIDATE all coefficients
+    VALIDATE coefficient types and finite values
 
     IF a = 0:
-        RAISE invalid quadratic equation error
+        RAISE validation error
 
-    CALCULATE D = b² - 4ac
+    CONVERT coefficients to exact rational values A, B, C
+    CALCULATE exact_D = B² - 4AC
 
-    IF D > 0:
-        CLASSIFY as two distinct real roots
-        USE numerically stable quadratic formula
+    SET Decimal precision to 100
+    CONVERT exact_D and coefficients to Decimal
+    SET D to the Decimal representation of exact_D
+    DEFINE sign_+(B) as +1 if B >= 0, otherwise -1
 
-    ELSE IF D = 0:
+    IF exact_D > 0:
+        CLASSIFY as distinct real roots
+        CALCULATE q = -(B + sign_+(B)*sqrt(D))/2
+        CALCULATE roots q/A and C/q
+
+    ELSE IF exact_D = 0:
         CLASSIFY as repeated real roots
-        CALCULATE repeated root
+        CALCULATE root = -B/(2A)
 
     ELSE:
-        CLASSIFY as complex conjugate roots
-        CALCULATE both complex roots
+        CLASSIFY as complex-conjugate roots
+        CALCULATE real component = -B/(2A)
+        CALCULATE imaginary magnitude = sqrt(-D)/(2*abs(A))
 
-    EVALUATE original polynomial at each root
+    CONVERT roots to finite floating-point values
 
-    CALCULATE verification residuals
+    FOR each root:
+        CALCULATE exact squared residual
+        CALCULATE absolute residual
+        CALCULATE normalized residual
 
-    RETURN discriminant, classification,
-           roots and residuals
+    RETURN structured results
 
 END
 ```
 
-## 7. Validation Strategy
-
-The algorithm will be tested using:
-
-- Equations with two distinct real roots.
-- Equations with repeated roots.
-- Equations with complex roots.
-- Equations with very large and very small coefficients.
-- Invalid inputs.
-- Equations with known analytical solutions.
-
-The roots will be verified by substituting them into the original polynomial.
-
-For each root \(x_i\), calculate:
-
-\[
-r_i=|ax_i^2+bx_i+c|
-\]
-
-A small residual indicates that the calculated root satisfies the original equation within numerical precision.
-
-## 8. Expected Outputs
+## 7. Expected Outputs
 
 The completed program should generate:
 
@@ -150,7 +140,7 @@ The completed program should generate:
 - Automatically generated HTML analysis report.
 - Execution logs.
 
-## 9. Software Quality Requirements
+## 8. Software Quality Requirements
 
 The implementation must be:
 
@@ -164,39 +154,41 @@ The implementation must be:
 
 ---
 
-**End of algorithm design document.**
----
-
-## 9. Implementation architecture
+## 9. Implementation Architecture
 
 The Python implementation is divided into reusable functions:
 
 | Function | Responsibility |
 |---|---|
-| `validate_coefficients()` | Validate input types, finiteness, and nonzero leading coefficient |
-| `_decimal_coefficients()` | Convert floating-point inputs to Decimal representations |
-| `_calculate_decimal_discriminant()` | Calculate the discriminant using higher precision |
-| `calculate_discriminant()` | Provide the discriminant as a float |
+| `validate_coefficients()` | Validate coefficient types, finiteness, and nonzero leading coefficient |
+| `_decimal_coefficients()` | Convert floating-point coefficients to Decimal representations |
+| `_exact_discriminant()` | Calculate the exact rational discriminant of the supplied floating-point coefficients |
+| `_calculate_decimal_discriminant()` | Convert the exact discriminant into higher-precision Decimal arithmetic |
+| `_serialize_exact_fraction()` | Serialize an exact rational value as numerator and denominator |
+| `calculate_discriminant()` | Provide the discriminant as a floating-point value |
 | `evaluate_polynomial()` | Evaluate the polynomial using Horner's method |
-| `calculate_residual()` | Calculate absolute residual |
-| `calculate_scaled_residual()` | Calculate normalized residual |
-| `solve_quadratic()` | Classify the equation and calculate both roots |
+| `_exact_polynomial_residual_squared()` | Calculate the exact rational squared residual for a returned root |
+| `_fraction_to_decimal()` | Convert a rational value to Decimal |
+| `calculate_residual()` | Calculate the absolute residual |
+| `calculate_scaled_residual()` | Calculate the normalized residual |
+| `_finite_root()` | Convert a calculated root to a finite floating-point value |
+| `solve_quadratic()` | Classify the equation, calculate roots, and calculate residuals |
 | `main()` | Run a demonstration |
 
-## 10. Computational workflow
+## 10. Computational Workflow
 
 1. Receive coefficients a, b, and c.
-2. Validate that all coefficients are real, finite, and that a is nonzero.
-3. Convert the coefficients to Decimal representations.
-4. Calculate the discriminant.
-5. Classify the roots using the discriminant sign.
-6. Calculate real or complex roots using the appropriate formula.
-7. Convert calculated roots to floating-point values.
-8. Evaluate the polynomial at each root.
-9. Calculate absolute and normalized residuals.
-10. Return the results in a structured dictionary.
+2. Validate coefficient types, finiteness, and the nonzero leading coefficient.
+3. Convert the validated floating-point coefficients to exact rational representations.
+4. Calculate the exact rational discriminant and preserve its sign.
+5. Convert the exact discriminant and coefficients to Decimal for root calculations.
+6. Use Decimal precision 100 to calculate the roots using the appropriate formula.
+7. Convert the calculated roots to finite floating-point values.
+8. Calculate exact rational squared residuals for the returned roots.
+9. Calculate absolute and scaled residuals.
+10. Return the structured results dictionary.
 
-## 11. Validation strategy
+## 11. Validation Strategy
 
 The implementation is tested against:
 
@@ -223,3 +215,7 @@ The analysis pipeline exports:
 - Log: execution history and errors.
 
 The output directories are created automatically by the pipeline.
+
+---
+
+**End of algorithm design document.**

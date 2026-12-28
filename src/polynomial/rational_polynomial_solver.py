@@ -256,7 +256,19 @@ def solve_rational_polynomial(coefficients):
     roots = []
 
     # ---------------------------------------------------------
-    # 3. Repeatedly extract rational linear factors.
+    # 3. Directly solve a linear polynomial.
+    # ---------------------------------------------------------
+
+    # For ax + b = 0, the exact solution is -b/a.
+    # This avoids unnecessary divisor enumeration and works
+    # even when a and b are extremely large integers.
+    if len(remaining) == 2:
+        root = -remaining[1] / remaining[0]
+        roots.append(root)
+        remaining = [remaining[0]]
+
+    # ---------------------------------------------------------
+    # 4. Repeatedly extract rational linear factors.
     # ---------------------------------------------------------
 
     while len(remaining) > 1:

@@ -12,6 +12,7 @@ Each execution receives a unique directory under:
 import hashlib
 import json
 import platform
+import re
 import subprocess
 import sys
 import uuid
@@ -19,6 +20,45 @@ import uuid
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
+
+
+def _project_root_from_metadata_path(metadata_path):
+    """Recover the project root from the standard archive directory layout."""
+
+    resolved = Path(metadata_path).resolve()
+
+    if resolved.name != "execution_metadata.json":
+        raise ValueError("Expected an execution_metadata.json path.")
+
+    try:
+        project_root = resolved.parents[4]
+    except IndexError as exc:
+        raise ValueError("Invalid run archive directory structure.") from exc
+
+    expected_parent = (
+        project_root / "data" / "raw" / "polynomial_runs"
+    ).resolve()
+
+    if resolved.parent.parent != expected_parent:
+        raise ValueError("Metadata path is outside the expected archive structure.")
+
+    return project_root
+
+
+def _validate_project_output_path(path, project_root):
+    """Reject output paths outside the project, including symlink escapes."""
+
+    output_path = Path(path).resolve()
+    root = Path(project_root).resolve()
+
+    try:
+        output_path.relative_to(root)
+    except ValueError as exc:
+        raise ValueError(
+            f"Output path is outside the project root: {output_path}"
+        ) from exc
+
+    return output_path
 
 
 def _get_package_versions():
@@ -59,15 +99,20 @@ def _get_git_commit(project_root):
 
 
 def _write_json(path, data):
-    """Write JSON safely using a temporary file and atomic replacement."""
+    """Write strict JSON using a temporary file and atomic replacement."""
 
     temporary_path = path.with_suffix(path.suffix + ".tmp")
 
-    with temporary_path.open("w", encoding="utf-8") as file:
-        json.dump(data, file, indent=4, ensure_ascii=False)
-        file.write("\n")
+    try:
+        with temporary_path.open("w", encoding="utf-8") as file:
+            json.dump(data, file, indent=4, ensure_ascii=False, allow_nan=False)
+            file.write("\n")
 
-    temporary_path.replace(path)
+        temporary_path.replace(path)
+
+    except Exception:
+        temporary_path.unlink(missing_ok=True)
+        raise
 
 
 def create_run_archive(project_root, coefficients, num_points):
@@ -161,7 +206,8 @@ def update_run_metadata(metadata_path, status, outputs=None, error=None):
     if status not in {"completed", "failed"}:
         raise ValueError("status must be 'completed' or 'failed'.")
 
-    metadata_path = Path(metadata_path)
+    metadata_path = Path(metadata_path).resolve()
+    project_root = _project_root_from_metadata_path(metadata_path)
 
     with metadata_path.open("r", encoding="utf-8") as file:
         metadata = json.load(file)
@@ -184,7 +230,7 @@ def update_run_metadata(metadata_path, status, outputs=None, error=None):
             if name in {"archive_metadata", "archive_input", "log"}:
                 continue
 
-            output_path = Path(path)
+            output_path = _validate_project_output_path(path, project_root)
 
             if not output_path.is_file():
                 raise FileNotFoundError(
@@ -234,6 +280,15 @@ def _calculate_sha256(file_path):
 
 
 
+def _is_valid_sha256(value):
+    """Return whether value is a valid 64-character SHA-256 hex digest."""
+
+    return (
+        isinstance(value, str)
+        and re.fullmatch(r"[0-9a-fA-F]{64}", value) is not None
+    )
+
+
 def verify_run_archive(archive_directory):
     """
     Verify the integrity of an archived polynomial analysis run.
@@ -252,7 +307,10 @@ def verify_run_archive(archive_directory):
         Structured integrity verification report.
     """
 
-    archive_directory = Path(archive_directory)
+    archive_directory = Path(archive_directory).resolve()
+    project_root = _project_root_from_metadata_path(
+        archive_directory / "execution_metadata.json"
+    )
 
     metadata_path = archive_directory / "execution_metadata.json"
     input_path = archive_directory / "input.json"
@@ -286,7 +344,14 @@ def verify_run_archive(archive_directory):
     elif not expected_input_hash:
         input_result = {
             "status": "unverifiable",
-            "expected_sha256": None,
+            "expected_sha256": expected_input_hash,
+            "actual_sha256": _calculate_sha256(input_path),
+        }
+
+    elif not _is_valid_sha256(expected_input_hash):
+        input_result = {
+            "status": "invalid",
+            "expected_sha256": expected_input_hash,
             "actual_sha256": _calculate_sha256(input_path),
         }
 
@@ -325,7 +390,7 @@ def verify_run_archive(archive_directory):
             continue
 
         expected_hash = expected_output_hashes.get(name)
-        output_path = Path(path)
+        output_path = _validate_project_output_path(path, project_root)
 
         if not output_path.is_file():
             status = "missing"
@@ -333,6 +398,10 @@ def verify_run_archive(archive_directory):
 
         elif not expected_hash:
             status = "unverifiable"
+            actual_hash = _calculate_sha256(output_path)
+
+        elif not _is_valid_sha256(expected_hash):
+            status = "invalid"
             actual_hash = _calculate_sha256(output_path)
 
         else:
@@ -362,9 +431,15 @@ def verify_run_archive(archive_directory):
         for result in output_results.values()
     ]
 
+    has_generated_outputs = bool(output_results)
+
     overall_status = (
         "verified"
-        if all(status == "valid" for status in all_statuses)
+        if (
+            metadata.get("status") == "completed"
+            and has_generated_outputs
+            and all(status == "valid" for status in all_statuses)
+        )
         else "failed"
     )
 

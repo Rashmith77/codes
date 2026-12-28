@@ -16,21 +16,8 @@ def configure_logger(
     """
     Configure a logger that writes to a file and the terminal.
 
-    Existing handlers are removed to prevent duplicate messages.
-
-    Parameters
-    ----------
-    log_directory : str or Path
-        Directory where the log file will be stored.
-    logger_name : str
-        Unique name identifying the pipeline logger.
-    log_filename : str
-        Name of the log file.
-
-    Returns
-    -------
-    logging.Logger
-        Configured logger instance.
+    Only handlers owned by this function are replaced during
+    reconfiguration. Externally installed handlers are preserved.
     """
 
     if not isinstance(logger_name, str) or not logger_name.strip():
@@ -46,14 +33,28 @@ def configure_logger(
     destination = Path(log_directory)
     destination.mkdir(parents=True, exist_ok=True)
 
+    if not destination.is_dir():
+        raise NotADirectoryError(
+            f"Log destination is not a directory: {destination}"
+        )
+
+    log_path = destination / log_filename
+
+    # Reject symbolic links to prevent writing outside the log directory.
+    if log_path.is_symlink():
+        raise ValueError(
+            f"Symbolic links are not permitted for log files: {log_path}"
+        )
+
     logger = logging.getLogger(logger_name)
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
-    # Remove old handlers to avoid duplicate messages.
+    # Remove only handlers created by this function.
     for handler in logger.handlers[:]:
-        handler.close()
-        logger.removeHandler(handler)
+        if getattr(handler, "_pipeline_logger_owned", False):
+            logger.removeHandler(handler)
+            handler.close()
 
     formatter = logging.Formatter(
         fmt="%(asctime)s | %(levelname)s | %(message)s",
@@ -61,15 +62,17 @@ def configure_logger(
     )
 
     file_handler = logging.FileHandler(
-        destination / log_filename,
+        log_path,
         encoding="utf-8",
     )
     file_handler.setLevel(logging.INFO)
     file_handler.setFormatter(formatter)
+    file_handler._pipeline_logger_owned = True
 
     console_handler = logging.StreamHandler()
     console_handler.setLevel(logging.INFO)
     console_handler.setFormatter(formatter)
+    console_handler._pipeline_logger_owned = True
 
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)

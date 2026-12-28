@@ -315,3 +315,37 @@ def test_fraction_preserves_exact_integer_components(tmp_path):
     assert fraction_data["denominator"] == 2
     assert type(fraction_data["numerator"]) is int
     assert type(fraction_data["denominator"]) is int
+
+
+def test_extremely_large_fraction_json_preserves_exact_value(tmp_path):
+    root = Fraction(10**1000, 1)
+    result = {"coefficients": [1, -1], "roots": [root]}
+    paths = export_polynomial_results(result, tmp_path)
+
+    with paths["json_path"].open(encoding="utf-8") as file:
+        exported = json.load(file)
+
+    value = exported["roots"][0]
+    assert value["numerator"] == root.numerator
+    assert value["denominator"] == 1
+    assert value["decimal_value"] is None
+    assert value["decimal_status"] == "overflow"
+
+
+def test_extremely_large_fraction_csv_preserves_exact_value(tmp_path):
+    root = Fraction(10**1000, 1)
+    result = {"coefficients": [1, -1], "roots": [root]}
+    paths = export_polynomial_results(result, tmp_path)
+
+    with paths["csv_path"].open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    assert rows[0]["root_exact"] == f"{root.numerator}/1"
+    assert rows[0]["root_real"] == ""
+
+
+def test_dictionary_key_collision_rejected():
+    from src.polynomial.general_data_export import _serialize_value
+
+    with pytest.raises(ValueError, match="key collision"):
+        _serialize_value({1: "integer", "1": "string"})

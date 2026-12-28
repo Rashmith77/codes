@@ -142,3 +142,76 @@ def test_logger_rejects_invalid_directory_type():
             logger_name="test_invalid_type_logger",
             log_filename="test.log",
         )
+
+
+def test_logger_preserves_external_handlers(tmp_path):
+    """Reconfiguration must not remove externally installed handlers."""
+
+    logger = logging.getLogger("test_external_handler_preservation")
+    logger.handlers.clear()
+
+    external_handler = logging.NullHandler()
+    logger.addHandler(external_handler)
+
+    configure_logger(
+        tmp_path,
+        logger_name="test_external_handler_preservation",
+        log_filename="external.log",
+    )
+
+    assert external_handler in logger.handlers
+    assert len(logger.handlers) == 3
+
+
+def test_logger_rejects_symbolic_link_log_file(
+    tmp_path,
+):
+    """Logger must not follow a symbolic link outside its directory."""
+
+    external_directory = tmp_path / "external"
+    external_directory.mkdir()
+
+    external_log = external_directory / "external.log"
+    external_log.write_text("Original content\n", encoding="utf-8")
+
+    log_directory = tmp_path / "logs"
+    log_directory.mkdir()
+
+    linked_log = log_directory / "linked.log"
+    linked_log.symlink_to(external_log)
+
+    with pytest.raises(ValueError, match="Symbolic links"):
+        configure_logger(
+            log_directory,
+            logger_name="test_symlink_rejection",
+            log_filename="linked.log",
+        )
+
+    assert external_log.read_text(encoding="utf-8") == "Original content\n"
+
+
+def test_logger_reconfiguration_preserves_one_owned_handler_pair(
+    tmp_path,
+):
+    """Repeated configuration must retain exactly one owned handler pair."""
+
+    logger = configure_logger(
+        tmp_path,
+        logger_name="test_owned_handler_pair",
+        log_filename="first.log",
+    )
+
+    configure_logger(
+        tmp_path,
+        logger_name="test_owned_handler_pair",
+        log_filename="second.log",
+    )
+
+    owned_handlers = [
+        handler
+        for handler in logger.handlers
+        if getattr(handler, "_pipeline_logger_owned", False)
+    ]
+
+    assert len(owned_handlers) == 2
+    assert len(logger.handlers) == 2

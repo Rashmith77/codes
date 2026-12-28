@@ -213,3 +213,67 @@ def test_extremely_large_coefficient_rejected(tmp_path):
             [10**1000, 1],
             output_path=tmp_path / "overflow.png",
         )
+
+
+@pytest.mark.parametrize(
+    "plot_function, extension",
+    [
+        (plot_general_polynomial_png, "png"),
+        (plot_general_polynomial_html, "html"),
+    ],
+)
+def test_tiny_nonzero_imaginary_roots_are_not_real(
+    tmp_path, monkeypatch, plot_function, extension
+):
+    """A nonzero imaginary component must not create an x-intercept marker."""
+    import matplotlib.axes
+    import plotly.graph_objects as go
+
+    output = tmp_path / f"complex.{extension}"
+    roots = [2.0 + 1e-13j, 2.0 - 1e-13j]
+
+    if extension == "png":
+        markers = []
+        monkeypatch.setattr(
+            matplotlib.axes.Axes,
+            "scatter",
+            lambda self, *args, **kwargs: markers.append(args),
+        )
+        plot_function([1, -4, 4], roots, output)
+        assert markers == []
+    else:
+        figures = []
+        monkeypatch.setattr(
+            go.Figure,
+            "write_html",
+            lambda self, *args, **kwargs: figures.append(self),
+        )
+        plot_function([1, -4, 4], roots, output)
+        assert len(figures[0].data) == 1
+
+
+def test_general_png_figure_closed_when_save_fails(tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+    import matplotlib.figure
+
+    figures = []
+    original_subplots = plt.subplots
+
+    def capture_subplots(*args, **kwargs):
+        fig, ax = original_subplots(*args, **kwargs)
+        figures.append(fig)
+        return fig, ax
+
+    def fail_save(*args, **kwargs):
+        raise OSError("simulated save failure")
+
+    monkeypatch.setattr(plt, "subplots", capture_subplots)
+    monkeypatch.setattr(matplotlib.figure.Figure, "savefig", fail_save)
+
+    with pytest.raises(OSError, match="simulated save failure"):
+        plot_general_polynomial_png(
+            [1, 0, -1], [-1, 1], tmp_path / "failure.png"
+        )
+
+    assert figures
+    assert not plt.fignum_exists(figures[0].number)

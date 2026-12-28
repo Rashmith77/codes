@@ -2,22 +2,23 @@
 Module: run_quadratic_analysis.py
 
 Purpose:
-    Execute the complete quadratic analysis pipeline.
+    Execute a reproducible quadratic analysis pipeline.
 
-Operations:
-    1. Solve the quadratic equation.
-    2. Calculate numerical residuals.
-    3. Generate PNG and interactive HTML figures.
-    4. Export JSON and CSV data.
-    5. Generate a consolidated HTML analysis report.
-    6. Record execution details in a log file.
+Each execution receives an independent archive containing its
+generated figures, data exports, report, and execution metadata.
 """
 
+from numbers import Integral
 from pathlib import Path
 
 from src.polynomial.quadratic_solver import solve_quadratic
 from src.polynomial.data_export import export_quadratic_results
 from src.polynomial.pipeline_logger import configure_logger
+from src.polynomial.run_archive import (
+    create_run_archive,
+    update_run_metadata,
+    verify_run_archive,
+)
 
 from src.visualization.polynomial_plots import (
     plot_polynomial_png,
@@ -27,116 +28,217 @@ from src.visualization.polynomial_plots import (
 from src.reporting.html_report import generate_quadratic_report
 
 
-def main() -> None:
-    """Execute the complete quadratic analysis pipeline."""
+def run_quadratic_analysis(
+    a,
+    b,
+    c,
+    project_root=None,
+    num_points=1000,
+):
+    """
+    Run the complete quadratic analysis pipeline.
 
-    # Locate the project root.
-    project_root = Path(__file__).resolve().parents[2]
+    Parameters
+    ----------
+    a, b, c : real numbers
+        Coefficients of ax² + bx + c = 0.
+    project_root : str or Path, optional
+        Project root. Defaults to the repository root.
+    num_points : int
+        Number of points used for plotting.
 
-    # Configure execution logging.
-    logger = configure_logger(project_root / "logs")
+    Returns
+    -------
+    dict
+        Analysis, output paths, integrity results, run ID,
+        and archive directory.
+    """
 
+    if isinstance(num_points, bool) or not isinstance(num_points, Integral):
+        raise TypeError("num_points must be an integer.")
+
+    if num_points < 2:
+        raise ValueError("num_points must be at least 2.")
+
+    num_points = int(num_points)
+
+    if project_root is None:
+        project_root = Path(__file__).resolve().parents[2]
+    else:
+        project_root = Path(project_root).resolve()
+
+    logs_directory = project_root / "logs"
+
+    logger = configure_logger(
+        log_directory=logs_directory,
+        logger_name="quadratic_analysis",
+        log_filename="quadratic_analysis.log",
+    )
+
+    logger.info("=" * 65)
     logger.info("Starting quadratic analysis pipeline.")
+    logger.info(
+        "Input coefficients: a=%s, b=%s, c=%s",
+        a, b, c,
+    )
+
+    archive = None
 
     try:
-        # Define the demonstration equation.
-        a, b, c = 1.0, -5.0, 6.0
-
-        logger.info(
-            "Input coefficients: a=%s, b=%s, c=%s",
-            a, b, c,
+        # 1. Create the execution archive.
+        archive = create_run_archive(
+            project_root=project_root,
+            coefficients=(a, b, c),
+            num_points=num_points,
         )
 
-        print("\nQUADRATIC EQUATION ANALYSIS")
-        print("=" * 45)
+        logger.info("Run ID: %s", archive["run_id"])
 
-        # Solve the equation.
+        # 2. Create run-specific output directories.
+        run_output_directory = archive["archive_directory"] / "outputs"
+
+        figures_directory = run_output_directory / "figures"
+        html_directory = run_output_directory / "html"
+        data_directory = run_output_directory / "data"
+        reports_directory = run_output_directory / "reports"
+
+        for directory in (
+            figures_directory,
+            html_directory,
+            data_directory,
+            reports_directory,
+        ):
+            directory.mkdir(parents=True, exist_ok=True)
+
+        # 3. Solve the quadratic equation.
+        logger.info("Step 1: Solving quadratic equation.")
+
         result = solve_quadratic(a, b, c)
 
         roots = result["roots"]
 
-        # Display numerical results.
-        print(f"Equation: {a}x² + ({b})x + ({c}) = 0")
-        print(f"Discriminant: {result['discriminant']}")
-        print(f"Classification: {result['classification']}")
-        print(f"Roots: {roots}")
-        print(f"Absolute residuals: {result['residuals']}")
-        print(f"Normalized residuals: {result['scaled_residuals']}")
-
-        logger.info("Discriminant: %s", result["discriminant"])
         logger.info("Classification: %s", result["classification"])
+        logger.info("Discriminant: %s", result["discriminant"])
         logger.info("Roots: %s", roots)
         logger.info("Absolute residuals: %s", result["residuals"])
-        logger.info(
-            "Normalized residuals: %s",
-            result["scaled_residuals"],
+        logger.info("Scaled residuals: %s", result["scaled_residuals"])
+
+        # 4. Generate static PNG visualization.
+        png_path = plot_polynomial_png(
+            a, b, c, roots,
+            figures_directory / "quadratic_plot.png",
+            num_points=num_points,
         )
 
-        # Define output locations.
-        png_path = (
-            project_root / "results" / "figures"
-            / "quadratic_plot.png"
+        # 5. Generate interactive HTML visualization.
+        interactive_html_path = plot_polynomial_html(
+            a, b, c, roots,
+            html_directory / "quadratic_plot.html",
+            num_points=num_points,
         )
 
-        interactive_html_path = (
-            project_root / "results" / "html"
-            / "quadratic_plot.html"
-        )
-
-        report_path = (
-            project_root / "results" / "reports"
-            / "quadratic_analysis_report.html"
-        )
-
-        # Generate static PNG visualization.
-        saved_png = plot_polynomial_png(
-            a, b, c, roots, png_path
-        )
-
-        # Generate interactive Plotly visualization.
-        saved_html = plot_polynomial_html(
-            a, b, c, roots, interactive_html_path
-        )
-
-        # Export numerical results.
+        # 6. Export JSON and CSV data.
         json_path, csv_path = export_quadratic_results(
             result,
-            project_root / "data" / "processed",
+            data_directory,
         )
 
-        # Generate consolidated HTML report.
-        saved_report = generate_quadratic_report(
+        # 7. Generate consolidated HTML report.
+        report_path = generate_quadratic_report(
             result=result,
-            png_path=saved_png,
-            interactive_html_path=saved_html,
-            output_path=report_path,
+            png_path=png_path,
+            interactive_html_path=interactive_html_path,
+            output_path=reports_directory / "quadratic_analysis_report.html",
         )
 
-        # Display output locations.
-        print("\nGENERATED OUTPUTS")
-        print("=" * 45)
-        print(f"PNG figure: {saved_png}")
-        print(f"Interactive HTML: {saved_html}")
-        print(f"JSON data: {json_path}")
-        print(f"CSV data: {csv_path}")
-        print(f"Analysis report: {saved_report}")
+        # 8. Record all outputs.
+        outputs = {
+            "png": png_path,
+            "interactive_html": interactive_html_path,
+            "json": json_path,
+            "csv": csv_path,
+            "report": report_path,
+            "log": logs_directory / "quadratic_analysis.log",
+            "archive_input": archive["input_path"],
+            "archive_metadata": archive["metadata_path"],
+        }
 
-        # Record successful output generation.
-        logger.info("PNG figure saved: %s", saved_png)
-        logger.info("Interactive HTML saved: %s", saved_html)
-        logger.info("JSON data saved: %s", json_path)
-        logger.info("CSV data saved: %s", csv_path)
-        logger.info("Analysis report saved: %s", saved_report)
+        update_run_metadata(
+            metadata_path=archive["metadata_path"],
+            status="completed",
+            outputs=outputs,
+        )
+
+        # 9. Verify archive integrity.
+        integrity_result = verify_run_archive(
+            archive["archive_directory"]
+        )
 
         logger.info(
-            "Quadratic analysis pipeline completed successfully."
+            "Archive integrity status: %s",
+            integrity_result["overall_status"],
         )
 
-        print("\nAnalysis completed successfully.")
+        if integrity_result["overall_status"] != "verified":
+            raise RuntimeError(
+                "Execution archive integrity verification failed."
+            )
 
-    except Exception:
+        logger.info("Quadratic analysis pipeline completed successfully.")
+        logger.info("=" * 65)
+
+        return {
+            "analysis": result,
+            "outputs": outputs,
+            "integrity": integrity_result,
+            "run_id": archive["run_id"],
+            "archive_directory": archive["archive_directory"],
+        }
+
+    except Exception as exc:
         logger.exception("Quadratic analysis pipeline failed.")
+
+        if archive is not None:
+            try:
+                update_run_metadata(
+                    metadata_path=archive["metadata_path"],
+                    status="failed",
+                    error=exc,
+                )
+                logger.info("Execution archive marked as failed.")
+            except Exception:
+                logger.exception(
+                    "Could not update failed execution archive."
+                )
+
         raise
+
+
+def main():
+    """Run the demonstration equation x² - 5x + 6 = 0."""
+
+    print("\nQUADRATIC EQUATION ANALYSIS")
+    print("=" * 45)
+
+    pipeline_result = run_quadratic_analysis(1.0, -5.0, 6.0)
+
+    result = pipeline_result["analysis"]
+
+    print(f"Coefficients: {result['coefficients']}")
+    print(f"Discriminant: {result['discriminant']}")
+    print(f"Exact discriminant: {result['discriminant_exact']}")
+    print(f"Classification: {result['classification']}")
+    print(f"Roots: {result['roots']}")
+    print(f"Absolute residuals: {result['residuals']}")
+    print(f"Scaled residuals: {result['scaled_residuals']}")
+
+    print("\nGENERATED OUTPUTS")
+    print("=" * 45)
+
+    for name, path in pipeline_result["outputs"].items():
+        print(f"{name}: {path}")
+
+    print("\nPipeline completed successfully.")
 
 
 if __name__ == "__main__":

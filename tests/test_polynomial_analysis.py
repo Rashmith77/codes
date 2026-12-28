@@ -104,3 +104,30 @@ def test_constant_polynomial_rejected():
 def test_string_input_rejected():
     with pytest.raises(TypeError):
         analyze_polynomial("1,2,3")
+
+
+
+def test_analysis_with_extremely_large_coefficients():
+    """Exact verification should support coefficients larger than floats."""
+    huge = 10**400
+
+    result = analyze_polynomial([huge, -huge])
+
+    assert result["rational_roots"] == [
+        {"value": Fraction(1), "multiplicity": 1}
+    ]
+    assert result["verification"][0]["absolute_residual"] == 0.0
+    assert result["complete"] is True
+
+
+def test_analysis_with_extremely_large_integer_root():
+    """A huge exact integer root must not be converted to float."""
+    huge = 10**400
+
+    result = analyze_polynomial([1, -huge])
+
+    assert result["rational_roots"] == [
+        {"value": Fraction(huge), "multiplicity": 1}
+    ]
+    assert result["verification"][0]["absolute_residual"] == 0.0
+    assert result["complete"] is True

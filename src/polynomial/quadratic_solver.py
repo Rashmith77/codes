@@ -9,7 +9,7 @@ Equation:
 
 Methods:
     - Input validation
-    - High-precision discriminant calculation
+    - Exact discriminant calculation for binary-float inputs
     - Cancellation-resistant real-root calculation
     - Complex-conjugate root calculation
     - Absolute and normalized residual verification
@@ -17,6 +17,7 @@ Methods:
 
 import math
 from decimal import Decimal, localcontext
+from fractions import Fraction
 from numbers import Real
 
 
@@ -54,7 +55,7 @@ def validate_coefficients(a: Real, b: Real, c: Real):
 
 
 def _decimal_coefficients(a, b, c):
-    """Convert floats to their exact decimal representations."""
+    """Convert binary floats to their exact Decimal representations."""
     return (
         Decimal.from_float(a),
         Decimal.from_float(b),
@@ -62,28 +63,59 @@ def _decimal_coefficients(a, b, c):
     )
 
 
+def _exact_discriminant(a, b, c):
+    """Calculate b² - 4ac exactly for the supplied binary floats."""
+
+    A = Fraction.from_float(a)
+    B = Fraction.from_float(b)
+    C = Fraction.from_float(c)
+
+    return B * B - 4 * A * C
+
+
 def _calculate_decimal_discriminant(a, b, c):
-    """Calculate the discriminant using high-precision arithmetic."""
+    """
+    Convert the exact Fraction discriminant to Decimal.
+
+    This prevents separate rounded calculations of b² and 4ac
+    from incorrectly changing the discriminant's sign.
+    """
+
+    exact = _exact_discriminant(a, b, c)
 
     with localcontext() as context:
         context.prec = 100
 
-        A, B, C = _decimal_coefficients(a, b, c)
+        return (
+            Decimal(exact.numerator)
+            / Decimal(exact.denominator)
+        )
 
-        return B * B - Decimal(4) * A * C
+
+def _serialize_exact_fraction(value):
+    """Return an exact fraction as JSON-compatible integers."""
+
+    return {
+        "numerator": value.numerator,
+        "denominator": value.denominator,
+    }
 
 
 def calculate_discriminant(a: float, b: float, c: float) -> float:
     """
     Calculate the discriminant.
 
-    Returns infinity if its magnitude exceeds the float range.
+    Returns infinity or zero if the exact result cannot be represented
+    as a nonzero finite Python float.
     """
 
     a, b, c = validate_coefficients(a, b, c)
-    discriminant = _calculate_decimal_discriminant(a, b, c)
+    exact = _exact_discriminant(a, b, c)
 
-    return float(discriminant)
+    try:
+        return float(exact)
+    except OverflowError:
+        return math.inf if exact > 0 else -math.inf
 
 
 def evaluate_polynomial(a: float, b: float, c: float, x: complex):
@@ -91,9 +123,53 @@ def evaluate_polynomial(a: float, b: float, c: float, x: complex):
     return (a * x + b) * x + c
 
 
+def _exact_polynomial_residual_squared(a, b, c, root):
+    """
+    Evaluate |P(root)|² exactly for the supplied binary-float
+    coefficients and the returned floating-point root.
+    """
+
+    z = complex(root)
+
+    A = Fraction.from_float(a)
+    B = Fraction.from_float(b)
+    C = Fraction.from_float(c)
+
+    X = Fraction.from_float(z.real)
+    Y = Fraction.from_float(z.imag)
+
+    real_part = A * (X * X - Y * Y) + B * X + C
+    imag_part = 2 * A * X * Y + B * Y
+
+    return real_part * real_part + imag_part * imag_part
+
+
+def _fraction_to_decimal(value):
+    """Convert a Fraction to Decimal using the active context."""
+
+    return Decimal(value.numerator) / Decimal(value.denominator)
+
+
 def calculate_residual(a: float, b: float, c: float, root: complex):
-    """Calculate the absolute residual |P(root)|."""
-    return float(abs(evaluate_polynomial(a, b, c, root)))
+    """
+    Calculate the absolute polynomial residual.
+
+    Exact Fraction arithmetic evaluates the polynomial without
+    intermediate floating-point cancellation.
+    """
+
+    residual_squared = _exact_polynomial_residual_squared(
+        a, b, c, root
+    )
+
+    with localcontext() as context:
+        context.prec = 100
+        residual = _fraction_to_decimal(residual_squared).sqrt()
+
+        try:
+            return float(residual)
+        except OverflowError:
+            return math.inf
 
 
 def calculate_scaled_residual(
@@ -103,65 +179,104 @@ def calculate_scaled_residual(
     root: complex,
 ):
     """
-    Calculate the normalized residual:
+    Calculate the normalized polynomial residual.
 
-    |P(x)| / (|a||x|² + |b||x| + |c|)
+    The polynomial numerator is evaluated exactly using Fraction.
+    Decimal arithmetic is used for square roots and normalization.
     """
 
-    x = complex(root)
-    magnitude = abs(x)
+    z = complex(root)
 
-    denominator = (
-        abs(a) * magnitude * magnitude
-        + abs(b) * magnitude
-        + abs(c)
+    residual_squared = _exact_polynomial_residual_squared(
+        a, b, c, z
     )
 
-    numerator = abs(evaluate_polynomial(a, b, c, x))
+    with localcontext() as context:
+        context.prec = 100
 
-    if denominator == 0.0:
-        return 0.0 if numerator == 0.0 else math.inf
+        numerator = _fraction_to_decimal(
+            residual_squared
+        ).sqrt()
 
-    return float(numerator / denominator)
+        A = Decimal.from_float(a)
+        B = Decimal.from_float(b)
+        C = Decimal.from_float(c)
+
+        X = Decimal.from_float(z.real)
+        Y = Decimal.from_float(z.imag)
+
+        magnitude_squared = X * X + Y * Y
+        magnitude = magnitude_squared.sqrt()
+
+        denominator = (
+            abs(A) * magnitude_squared
+            + abs(B) * magnitude
+            + abs(C)
+        )
+
+        if denominator == 0:
+            return 0.0 if numerator == 0 else math.inf
+
+        return float(numerator / denominator)
+
+
+def _finite_root(value):
+    """Convert a calculated root to float and reject overflow."""
+
+    try:
+        result = float(value)
+    except (OverflowError, ValueError) as exc:
+        raise OverflowError(
+            "A calculated root cannot be represented as a finite float."
+        ) from exc
+
+    if not math.isfinite(result):
+        raise OverflowError(
+            "A calculated root cannot be represented as a finite float."
+        )
+
+    return result
 
 
 def solve_quadratic(a: float, b: float, c: float) -> dict:
     """
-    Solve a quadratic equation using high-precision intermediate
-    calculations and a cancellation-resistant root formula.
+    Solve a quadratic equation using exact discriminant classification
+    and a cancellation-resistant root formula.
     """
 
     a, b, c = validate_coefficients(a, b, c)
+
+    exact_D = _exact_discriminant(a, b, c)
+
+    try:
+        discriminant = float(exact_D)
+    except OverflowError:
+        discriminant = math.inf if exact_D > 0 else -math.inf
 
     with localcontext() as context:
         context.prec = 100
 
         A, B, C = _decimal_coefficients(a, b, c)
 
-        # Calculate the discriminant without binary-float
-        # intermediate rounding.
-        D = B * B - Decimal(4) * A * C
+        # Use the exact discriminant sign for classification.
+        # Decimal arithmetic is used for root calculations.
+        D = _calculate_decimal_discriminant(a, b, c)
 
-        # Convert the discriminant to float for the public result.
-        discriminant = float(D)
-
-        if D > 0:
+        if exact_D > 0:
             classification = "Two distinct real roots"
 
             sqrt_D = D.sqrt()
 
-            # Select the sign to avoid cancellation.
             sign_b = Decimal(1) if B >= 0 else Decimal(-1)
-
             q = -(B + sign_b * sqrt_D) / Decimal(2)
 
-            root_1 = float(q / A)
-            root_2 = float(C / q)
+            root_1 = _finite_root(q / A)
+            root_2 = _finite_root(C / q)
 
-        elif D == 0:
+        elif exact_D == 0:
             classification = "Two equal real roots"
 
-            root_1 = float(-B / (Decimal(2) * A))
+            root_1 = _finite_root(-B / (Decimal(2) * A))
             root_2 = root_1
 
         else:
@@ -172,15 +287,11 @@ def solve_quadratic(a: float, b: float, c: float) -> dict:
                 Decimal(2) * abs(A)
             )
 
-            root_1 = complex(
-                float(real_part),
-                float(imaginary_part),
-            )
+            real_value = _finite_root(real_part)
+            imaginary_value = _finite_root(imaginary_part)
 
-            root_2 = complex(
-                float(real_part),
-                -float(imaginary_part),
-            )
+            root_1 = complex(real_value, imaginary_value)
+            root_2 = complex(real_value, -imaginary_value)
 
     roots = (root_1, root_2)
 
@@ -197,6 +308,7 @@ def solve_quadratic(a: float, b: float, c: float) -> dict:
     return {
         "coefficients": (a, b, c),
         "discriminant": discriminant,
+        "discriminant_exact": _serialize_exact_fraction(exact_D),
         "classification": classification,
         "roots": roots,
         "residuals": residuals,
@@ -214,6 +326,7 @@ def main():
     print("=" * 40)
     print(f"Equation: {a}x² + ({b})x + ({c}) = 0")
     print(f"Discriminant: {result['discriminant']}")
+    print(f"Exact discriminant: {result['discriminant_exact']}")
     print(f"Classification: {result['classification']}")
     print(f"Roots: {result['roots']}")
     print(f"Absolute residuals: {result['residuals']}")

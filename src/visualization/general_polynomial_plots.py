@@ -122,10 +122,11 @@ def _prepare_polynomial_curve(
     is selected.
     """
 
+    # Only roots with exactly zero imaginary part are real.
     real_roots = [
         root.real
         for root in roots
-        if abs(root.imag) <= 1e-12
+        if root.imag == 0.0
     ]
 
     if real_roots:
@@ -155,6 +156,11 @@ def _prepare_polynomial_curve(
         ],
         dtype=float,
     )
+
+    if not np.all(np.isfinite(x_values)):
+        raise OverflowError(
+            "Polynomial plotting generated non-finite x coordinates."
+        )
 
     if not np.all(np.isfinite(y_values)):
         raise OverflowError(
@@ -292,13 +298,15 @@ def plot_general_polynomial_png(
         exist_ok=True,
     )
 
-    fig.savefig(
-        destination,
-        dpi=300,
-        bbox_inches="tight",
-    )
-
-    plt.close(fig)
+    try:
+        fig.savefig(
+            destination,
+            format="png",
+            dpi=300,
+            bbox_inches="tight",
+        )
+    finally:
+        plt.close(fig)
 
     return destination
 
