@@ -315,3 +315,93 @@ def test_fraction_preserves_exact_integer_components(tmp_path):
     assert fraction_data["denominator"] == 2
     assert type(fraction_data["numerator"]) is int
     assert type(fraction_data["denominator"]) is int
+
+
+def test_extremely_large_fraction_preserves_exact_json_value(tmp_path):
+    """Large fractions remain exactly serializable without float overflow."""
+    large_fraction = Fraction(10**1000, 3)
+
+    result = {
+        "coefficients": [1, -1],
+        "degree": 1,
+        "roots": [large_fraction],
+    }
+
+    paths = export_polynomial_results(result, tmp_path)
+
+    with paths["json_path"].open(encoding="utf-8") as file:
+        exported = json.load(file)
+
+    fraction_data = exported["roots"][0]
+
+    assert fraction_data["numerator"] == large_fraction.numerator
+    assert fraction_data["denominator"] == large_fraction.denominator
+    assert fraction_data["decimal_value"] is None
+
+    with paths["csv_path"].open(encoding="utf-8") as file:
+        rows = list(csv.DictReader(file))
+
+    assert rows[0]["root_exact"] == (
+        f"{large_fraction.numerator}/{large_fraction.denominator}"
+    )
+    assert rows[0]["root_real"] == ""
+    assert rows[0]["root_imaginary"] == ""
+
+
+@pytest.mark.parametrize(
+    "coefficients",
+    [
+        [],
+        [1],
+        [0, 1],
+        [True, 1],
+        [1.5, -1],
+        ["1", "-1"],
+    ],
+)
+def test_invalid_polynomial_coefficients_rejected(
+    tmp_path, coefficients
+):
+    """Polynomial coefficients must be valid nonzero-leading integers."""
+    result = {
+        "coefficients": coefficients,
+        "roots": [],
+    }
+
+    with pytest.raises(ValueError):
+        export_polynomial_results(result, tmp_path)
+
+
+def test_invalid_root_does_not_create_partial_export(tmp_path):
+    """Serialization errors must occur before either output file is written."""
+    result = {
+        "coefficients": [1, -1],
+        "roots": [object()],
+    }
+
+    with pytest.raises(TypeError, match="Unsupported"):
+        export_polynomial_results(result, tmp_path)
+
+    assert not (tmp_path / "polynomial_analysis.json").exists()
+    assert not (tmp_path / "polynomial_analysis.csv").exists()
+
+
+def test_large_fraction_serialization_preserves_small_decimal_value(tmp_path):
+    """A large numerator and denominator can still have a finite decimal."""
+    fraction = Fraction(10**1000 + 1, 10**1000)
+
+    result = {
+        "coefficients": [1, -1],
+        "roots": [fraction],
+    }
+
+    paths = export_polynomial_results(result, tmp_path)
+
+    with paths["json_path"].open(encoding="utf-8") as file:
+        exported = json.load(file)
+
+    fraction_data = exported["roots"][0]
+
+    assert fraction_data["numerator"] == fraction.numerator
+    assert fraction_data["denominator"] == fraction.denominator
+    assert fraction_data["decimal_value"] == 1.0

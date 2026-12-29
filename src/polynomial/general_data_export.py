@@ -48,12 +48,17 @@ def _serialize_value(value):
         return value
 
     if isinstance(value, Fraction):
+        try:
+            decimal_value = _to_finite_float(
+                value, "Fraction decimal representation"
+            )
+        except ValueError:
+            decimal_value = None
+
         return {
             "numerator": value.numerator,
             "denominator": value.denominator,
-            "decimal_value": _to_finite_float(
-                value, "Fraction decimal representation"
-            ),
+            "decimal_value": decimal_value,
         }
 
     if isinstance(value, complex):
@@ -94,11 +99,16 @@ def _root_to_csv_fields(root):
     """Convert a root into CSV-friendly numerical components."""
 
     if isinstance(root, Fraction):
+        try:
+            real_value = _to_finite_float(root, "Rational root")
+        except ValueError:
+            real_value = ""
+
         return {
             "root_type": "rational",
             "root_exact": f"{root.numerator}/{root.denominator}",
-            "root_real": float(root),
-            "root_imaginary": 0.0,
+            "root_real": real_value,
+            "root_imaginary": 0.0 if real_value != "" else "",
         }
 
     if isinstance(root, complex):
@@ -223,30 +233,24 @@ def export_polynomial_results(
 
     coefficients = result.get("coefficients")
 
-    if not isinstance(coefficients, (list, tuple)) or not coefficients:
+    if not isinstance(coefficients, (list, tuple)) or len(coefficients) < 2:
         raise ValueError(
-            "Result must contain a non-empty coefficients list."
+            "Result must contain at least two polynomial coefficients."
         )
+
+    for index, coefficient in enumerate(coefficients):
+        if isinstance(coefficient, bool) or not isinstance(coefficient, Integral):
+            raise ValueError(
+                f"Coefficient at index {index} must be an integer."
+            )
+
+    if coefficients[0] == 0:
+        raise ValueError("The leading polynomial coefficient cannot be zero.")
 
     root_records = _prepare_root_records(result)
 
-    output_directory = Path(output_directory)
-    output_directory.mkdir(parents=True, exist_ok=True)
-
-    json_path = output_directory / f"{filename_stem}.json"
-    csv_path = output_directory / f"{filename_stem}.csv"
-
-    # Export the complete result while preserving exact fractions.
+    # Prepare both output representations before writing either file.
     serialized_result = _serialize_value(result)
-
-    with json_path.open("w", encoding="utf-8") as file:
-        json.dump(
-            serialized_result,
-            file,
-            indent=4,
-            ensure_ascii=False,
-            allow_nan=False,
-        )
 
     fieldnames = [
         "degree",
@@ -264,30 +268,43 @@ def export_polynomial_results(
     classification = result.get("classification", "")
     complete = result.get("complete", "")
 
+    csv_rows = []
+
+    for index, record in enumerate(root_records, start=1):
+        row = {
+            "degree": degree,
+            "classification": classification,
+            "complete": complete,
+            "root_index": index,
+            "multiplicity": record["multiplicity"],
+        }
+
+        row.update(_root_to_csv_fields(record["value"]))
+        csv_rows.append(row)
+
+    output_directory = Path(output_directory)
+    output_directory.mkdir(parents=True, exist_ok=True)
+
+    json_path = output_directory / f"{filename_stem}.json"
+    csv_path = output_directory / f"{filename_stem}.csv"
+
+    with json_path.open("w", encoding="utf-8") as file:
+        json.dump(
+            serialized_result,
+            file,
+            indent=4,
+            ensure_ascii=False,
+            allow_nan=False,
+        )
+
     with csv_path.open(
         "w",
         newline="",
         encoding="utf-8",
     ) as file:
-
         writer = csv.DictWriter(file, fieldnames=fieldnames)
         writer.writeheader()
-
-        for index, record in enumerate(root_records, start=1):
-
-            row = {
-                "degree": degree,
-                "classification": classification,
-                "complete": complete,
-                "root_index": index,
-                "multiplicity": record["multiplicity"],
-            }
-
-            row.update(
-                _root_to_csv_fields(record["value"])
-            )
-
-            writer.writerow(row)
+        writer.writerows(csv_rows)
 
     return {
         "json_path": json_path,

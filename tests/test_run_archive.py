@@ -328,3 +328,91 @@ def test_verify_output_path_outside_archive(tmp_path):
 
     assert result["overall_status"] == "failed"
     assert result["outputs"]["json"]["status"] == "outside_archive"
+
+
+def test_verify_archive_with_no_registered_outputs(tmp_path):
+    """An archive without registered outputs must not be fully verified."""
+    archive = create_run_archive(
+        tmp_path,
+        [1, -3, 2],
+        100,
+    )
+
+    result = verify_run_archive(archive["archive_directory"])
+
+    assert result["overall_status"] == "failed"
+    assert result["outputs"] == {}
+
+
+def test_verify_archive_rejects_malformed_input_checksum(tmp_path):
+    """Malformed checksum metadata must not produce a valid result."""
+    archive, _ = _create_completed_test_archive(tmp_path)
+
+    with archive["metadata_path"].open(encoding="utf-8") as file:
+        metadata = json.load(file)
+
+    metadata["integrity"]["input_sha256"] = "not-a-valid-sha256"
+
+    with archive["metadata_path"].open("w", encoding="utf-8") as file:
+        json.dump(metadata, file)
+
+    result = verify_run_archive(archive["archive_directory"])
+
+    assert result["overall_status"] == "failed"
+    assert result["input"]["status"] == "modified"
+
+
+def test_verify_archive_detects_unregistered_output_hash(tmp_path):
+    """Checksum entries without matching output registrations are invalid."""
+    archive, _ = _create_completed_test_archive(tmp_path)
+
+    with archive["metadata_path"].open(encoding="utf-8") as file:
+        metadata = json.load(file)
+
+    metadata["integrity"]["outputs_sha256"]["missing.json"] = (
+        "a" * 64
+    )
+
+    with archive["metadata_path"].open("w", encoding="utf-8") as file:
+        json.dump(metadata, file)
+
+    result = verify_run_archive(archive["archive_directory"])
+
+    assert result["overall_status"] == "failed"
+
+
+def test_verify_archive_detects_unregistered_output_file(tmp_path):
+    """Unregistered files inside outputs must not be silently ignored."""
+    archive, _ = _create_completed_test_archive(tmp_path)
+
+    unregistered_file = (
+        archive["archive_directory"]
+        / "outputs"
+        / "unregistered.json"
+    )
+    unregistered_file.write_text(
+        '{"unexpected": true}',
+        encoding="utf-8",
+    )
+
+    result = verify_run_archive(archive["archive_directory"])
+
+    assert result["overall_status"] == "failed"
+
+
+def test_verify_archive_rejects_invalid_output_checksum(tmp_path):
+    """An invalid output checksum must never be accepted."""
+    archive, _ = _create_completed_test_archive(tmp_path)
+
+    with archive["metadata_path"].open(encoding="utf-8") as file:
+        metadata = json.load(file)
+
+    metadata["integrity"]["outputs_sha256"]["json"] = "invalid"
+
+    with archive["metadata_path"].open("w", encoding="utf-8") as file:
+        json.dump(metadata, file)
+
+    result = verify_run_archive(archive["archive_directory"])
+
+    assert result["overall_status"] == "failed"
+    assert result["outputs"]["json"]["status"] == "modified"

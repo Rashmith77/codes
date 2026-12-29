@@ -107,6 +107,35 @@ def _validate_plot_inputs(
     return coefficients, validated_roots
 
 
+def _group_real_roots(roots):
+    """
+    Group identical real roots and retain their multiplicities.
+
+    Roots with negligible imaginary components are treated as real.
+    Exact float equality is used so distinct nearby roots are not
+    accidentally merged.
+
+    Returns
+    -------
+    list of dict
+        Each entry contains a real root value and its multiplicity.
+    """
+
+    grouped = {}
+
+    for root in roots:
+        if abs(root.imag) > 1e-12:
+            continue
+
+        value = float(root.real)
+        grouped[value] = grouped.get(value, 0) + 1
+
+    return [
+        {"value": value, "multiplicity": multiplicity}
+        for value, multiplicity in sorted(grouped.items())
+    ]
+
+
 def _prepare_polynomial_curve(
     coefficients,
     roots,
@@ -129,18 +158,42 @@ def _prepare_polynomial_curve(
     ]
 
     if real_roots:
-        center = sum(real_roots) / len(real_roots)
+        # Scale the mean calculation to reduce intermediate overflow.
+        root_scale = max(abs(root) for root in real_roots)
 
-        spread = max(
-            max(abs(root - center) for root in real_roots),
-            1.0,
-        )
+        if root_scale == 0.0:
+            center = 0.0
+            spread = 1.0
+        else:
+            scaled_roots = [
+                root / root_scale for root in real_roots
+            ]
+            center = (
+                math.fsum(scaled_roots) / len(scaled_roots)
+            ) * root_scale
+
+            spread = max(
+                max(abs(root - center) for root in real_roots),
+                1.0,
+            )
     else:
         center = 0.0
         spread = 2.0
 
     x_min = center - 2.5 * spread
     x_max = center + 2.5 * spread
+
+    if not all(
+        math.isfinite(value) for value in (x_min, x_max)
+    ):
+        raise OverflowError(
+            "Polynomial plotting interval exceeds finite float range."
+        )
+
+    if x_min >= x_max:
+        raise ValueError(
+            "Polynomial plotting interval must have positive width."
+        )
 
     x_values = np.linspace(
         x_min,
@@ -265,13 +318,22 @@ def plot_general_polynomial_png(
         label=_polynomial_label(coefficients),
     )
 
-    for index, root in enumerate(real_roots):
+    grouped_roots = _group_real_roots(roots)
+
+    for index, item in enumerate(grouped_roots):
+        root = item["value"]
+        multiplicity = item["multiplicity"]
+
+        label = f"Root {index + 1}: {root:.8g}"
+        if multiplicity > 1:
+            label += f" (multiplicity {multiplicity})"
+
         ax.scatter(
             root,
             0,
             s=70,
             zorder=3,
-            label=f"Root {index + 1}: {root:.8g}",
+            label=label,
         )
 
     ax.axhline(0, linewidth=0.8)
@@ -359,16 +421,27 @@ def plot_general_polynomial_html(
         )
     )
 
-    if real_roots:
+    grouped_roots = _group_real_roots(roots)
+
+    if grouped_roots:
+        root_values = [
+            item["value"] for item in grouped_roots
+        ]
+        multiplicities = [
+            item["multiplicity"] for item in grouped_roots
+        ]
+
         fig.add_trace(
             go.Scatter(
-                x=real_roots,
-                y=[0.0] * len(real_roots),
+                x=root_values,
+                y=[0.0] * len(root_values),
                 mode="markers",
                 name="Real roots",
                 marker=dict(size=11),
+                customdata=multiplicities,
                 hovertemplate=(
-                    "Root = %{x:.8g}"
+                    "Root = %{x:.8g}<br>"
+                    "Multiplicity = %{customdata}"
                     "<extra></extra>"
                 ),
             )

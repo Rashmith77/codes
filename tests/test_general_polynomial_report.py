@@ -326,3 +326,44 @@ def test_report_displays_normalized_residual(tmp_path):
     content = report.read_text(encoding="utf-8")
 
     assert "Normalized residual" in content
+
+
+def test_report_displays_root_classification_summary(tmp_path):
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    generate_general_polynomial_report(
+        result, png, interactive, report
+    )
+
+    content = report.read_text(encoding="utf-8")
+
+    assert "Root Classification and Multiplicity Summary" in content
+    assert "Distinct rational roots" in content
+    assert "Total rational root multiplicity" in content
+    assert "Repeated rational roots" in content
+    assert "Unresolved factor remains" in content
+    assert "Rational-root extraction" in content
+
+
+@pytest.mark.parametrize(
+    ("field", "invalid_value", "coefficients"),
+    [
+        ("distinct_rational_root_count", 99, [1, -4, 5, -2]),
+        ("total_rational_root_multiplicity", 99, [1, -4, 5, -2]),
+        ("has_repeated_rational_roots", False, [1, -4, 5, -2]),
+        ("has_unresolved_factor", False, [1, 0, 1]),
+    ],
+)
+def test_report_rejects_inconsistent_classification_summary(
+    tmp_path, field, invalid_value, coefficients
+):
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial(coefficients)
+
+    result[field] = invalid_value
+
+    with pytest.raises(ValueError, match="summary"):
+        generate_general_polynomial_report(
+            result, png, interactive, report
+        )

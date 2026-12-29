@@ -311,7 +311,28 @@ def analyze_polynomial(coefficients):
         reconstruction_verified
     )
 
-    # 9. Return the standardized analysis result.
+    # 9. Calculate root classification and multiplicity summaries.
+    distinct_root_count = len(structured_roots)
+
+    total_root_multiplicity = sum(
+        item["multiplicity"] for item in structured_roots
+    )
+
+    has_repeated_roots = any(
+        item["multiplicity"] > 1 for item in structured_roots
+    )
+
+    has_unresolved_factor = remaining_degree > 0
+
+    # Confirm that the extracted roots and remaining factor
+    # account for the complete polynomial degree.
+    if total_root_multiplicity + remaining_degree != degree:
+        raise ArithmeticError(
+            "Root multiplicities and remaining degree do not "
+            "match the original polynomial degree."
+        )
+
+    # 10. Return the standardized analysis result.
     return {
         "coefficients": normalized,
         "degree": degree,
@@ -321,5 +342,9 @@ def analyze_polynomial(coefficients):
         "remaining_degree": remaining_degree,
         "complete": rational_result["complete"],
         "classification": classification,
+        "distinct_rational_root_count": distinct_root_count,
+        "total_rational_root_multiplicity": total_root_multiplicity,
+        "has_repeated_rational_roots": has_repeated_roots,
+        "has_unresolved_factor": has_unresolved_factor,
         **reconstruction_result,
     }

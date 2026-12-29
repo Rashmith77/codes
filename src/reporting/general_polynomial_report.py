@@ -150,6 +150,10 @@ def generate_general_polynomial_report(
         "classification",
         "factorization",
         "reconstruction",
+        "distinct_rational_root_count",
+        "total_rational_root_multiplicity",
+        "has_repeated_rational_roots",
+        "has_unresolved_factor",
     }
 
     missing_keys = required_keys.difference(result)
@@ -223,6 +227,47 @@ def generate_general_polynomial_report(
             or multiplicity < 1
         ):
             raise ValueError("Multiplicity must be a positive integer.")
+
+
+    # Validate root classification and multiplicity summaries.
+    expected_distinct_count = len(roots)
+
+    expected_total_multiplicity = sum(
+        root["multiplicity"] for root in roots
+    )
+
+    expected_repeated_status = any(
+        root["multiplicity"] > 1 for root in roots
+    )
+
+    expected_unresolved_status = remaining_degree > 0
+
+    summary_fields = {
+        "distinct_rational_root_count": expected_distinct_count,
+        "total_rational_root_multiplicity": expected_total_multiplicity,
+        "has_repeated_rational_roots": expected_repeated_status,
+        "has_unresolved_factor": expected_unresolved_status,
+    }
+
+    for field, expected in summary_fields.items():
+        if (
+            result[field] != expected
+            or type(result[field]) is not type(expected)
+        ):
+            raise ValueError(
+                f"Invalid or inconsistent summary field: {field}"
+            )
+
+    if expected_total_multiplicity + remaining_degree != degree:
+        raise ValueError(
+            "Root multiplicities and remaining degree do not match "
+            "the original polynomial degree."
+        )
+
+    if result["complete"] != (remaining_degree == 0):
+        raise ValueError(
+            "Completion status does not match the remaining polynomial degree."
+        )
 
     for item in verification:
         if not isinstance(item, dict):
@@ -352,7 +397,7 @@ def generate_general_polynomial_report(
 
     if not verification_rows:
         verification_rows = (
-            '<tr><td colspan="4">No roots available for verification.</td></tr>'
+            '<tr><td colspan="5">No roots available for verification.</td></tr>'
         )
 
     remaining_polynomial = html.escape(
@@ -361,6 +406,19 @@ def generate_general_polynomial_report(
 
     classification = html.escape(
         str(result["classification"])
+    )
+
+
+    repeated_status = (
+        "Yes" if result["has_repeated_rational_roots"] else "No"
+    )
+
+    unresolved_status = (
+        "Yes" if result["has_unresolved_factor"] else "No"
+    )
+
+    extraction_status = (
+        "Complete" if result["complete"] else "Partial"
     )
 
 
@@ -531,6 +589,35 @@ def generate_general_polynomial_report(
         <th>Multiplicity</th>
     </tr>
     {root_rows}
+</table>
+
+<h3>Root Classification and Multiplicity Summary</h3>
+
+<table>
+    <tr>
+        <th>Measure</th>
+        <th>Result</th>
+    </tr>
+    <tr>
+        <td>Distinct rational roots</td>
+        <td>{result["distinct_rational_root_count"]}</td>
+    </tr>
+    <tr>
+        <td>Total rational root multiplicity</td>
+        <td>{result["total_rational_root_multiplicity"]}</td>
+    </tr>
+    <tr>
+        <td>Repeated rational roots</td>
+        <td>{repeated_status}</td>
+    </tr>
+    <tr>
+        <td>Unresolved factor remains</td>
+        <td>{unresolved_status}</td>
+    </tr>
+    <tr>
+        <td>Rational-root extraction</td>
+        <td>{extraction_status}</td>
+    </tr>
 </table>
 
 <h2>3. Numerical Verification</h2>

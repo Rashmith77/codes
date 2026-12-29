@@ -305,6 +305,8 @@ def verify_run_archive(archive_directory):
     if not isinstance(expected_output_hashes, dict):
         raise ValueError("Invalid output checksum metadata.")
 
+    registered_paths = set()
+
     for name, path in recorded_outputs.items():
         if name in _EXCLUDED_OUTPUTS:
             continue
@@ -333,6 +335,8 @@ def verify_run_archive(archive_directory):
             }
             continue
 
+        registered_paths.add(validated_path.resolve())
+
         expected_hash = expected_output_hashes.get(name)
         actual_hash = _calculate_sha256(validated_path)
 
@@ -350,13 +354,46 @@ def verify_run_archive(archive_directory):
             "actual_sha256": actual_hash,
         }
 
+    # A checksum without a corresponding registered output is invalid.
+    for name, expected_hash in expected_output_hashes.items():
+        if name not in recorded_outputs and name not in _EXCLUDED_OUTPUTS:
+            output_results[f"unregistered_checksum:{name}"] = {
+                "status": "unregistered_checksum",
+                "path": None,
+                "expected_sha256": expected_hash,
+                "actual_sha256": None,
+            }
+
+    # Detect files in outputs/ that are not registered in metadata.
+    outputs_directory = archive_directory / "outputs"
+
+    if outputs_directory.is_dir():
+        for file_path in outputs_directory.rglob("*"):
+            if not file_path.is_file():
+                continue
+
+            resolved_path = file_path.resolve()
+
+            if resolved_path not in registered_paths:
+                relative_path = file_path.relative_to(
+                    archive_directory
+                ).as_posix()
+
+                output_results[f"unregistered_file:{relative_path}"] = {
+                    "status": "unregistered",
+                    "path": str(file_path),
+                    "expected_sha256": None,
+                    "actual_sha256": _calculate_sha256(file_path),
+                }
+
     all_statuses = [input_result["status"]] + [
         result["status"] for result in output_results.values()
     ]
 
     overall_status = (
         "verified"
-        if all(status == "valid" for status in all_statuses)
+        if recorded_outputs
+        and all(status == "valid" for status in all_statuses)
         else "failed"
     )
 

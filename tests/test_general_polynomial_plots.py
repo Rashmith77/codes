@@ -1,9 +1,12 @@
 
+import math
+
 import pytest
 
 from src.visualization.general_polynomial_plots import (
     plot_general_polynomial_png,
     plot_general_polynomial_html,
+    _group_real_roots,
 )
 
 
@@ -213,3 +216,111 @@ def test_extremely_large_coefficient_rejected(tmp_path):
             [10**1000, 1],
             output_path=tmp_path / "overflow.png",
         )
+
+
+def test_group_real_roots_preserves_distinct_roots():
+    result = _group_real_roots([
+        complex(1, 0),
+        complex(2, 0),
+        complex(3, 0),
+    ])
+
+    assert result == [
+        {"value": 1.0, "multiplicity": 1},
+        {"value": 2.0, "multiplicity": 1},
+        {"value": 3.0, "multiplicity": 1},
+    ]
+
+
+def test_group_real_roots_counts_repeated_roots():
+    result = _group_real_roots([
+        complex(1, 0),
+        complex(1, 0),
+        complex(2, 0),
+        complex(2, 0),
+        complex(2, 0),
+    ])
+
+    assert result == [
+        {"value": 1.0, "multiplicity": 2},
+        {"value": 2.0, "multiplicity": 3},
+    ]
+
+
+def test_group_real_roots_handles_negative_roots():
+    result = _group_real_roots([
+        complex(-2, 0),
+        complex(-2, 0),
+        complex(1, 0),
+    ])
+
+    assert result == [
+        {"value": -2.0, "multiplicity": 2},
+        {"value": 1.0, "multiplicity": 1},
+    ]
+
+
+def test_group_real_roots_excludes_complex_roots():
+    result = _group_real_roots([
+        complex(1, 0),
+        complex(0, 1),
+        complex(0, -1),
+    ])
+
+    assert result == [
+        {"value": 1.0, "multiplicity": 1},
+    ]
+
+
+def test_group_real_roots_accepts_empty_input():
+    assert _group_real_roots([]) == []
+
+
+def test_plot_interval_rejects_overflowing_root_range():
+    from src.visualization.general_polynomial_plots import (
+        _prepare_polynomial_curve,
+    )
+
+    with pytest.raises(
+        OverflowError,
+        match="interval exceeds finite float range",
+    ):
+        _prepare_polynomial_curve(
+            [1.0, 0.0],
+            [complex(1e308, 0), complex(-1e308, 0)],
+            100,
+        )
+
+
+def test_plot_interval_rejects_unrepresentable_width():
+    from src.visualization.general_polynomial_plots import (
+        _prepare_polynomial_curve,
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="positive width",
+    ):
+        _prepare_polynomial_curve(
+            [1.0, 0.0],
+            [complex(1e308, 0), complex(1e308, 0)],
+            100,
+        )
+
+
+def test_plot_interval_without_roots_remains_finite():
+    from src.visualization.general_polynomial_plots import (
+        _prepare_polynomial_curve,
+    )
+
+    x_values, y_values, real_roots = _prepare_polynomial_curve(
+        [1.0, 0.0, 1.0],
+        [],
+        100,
+    )
+
+    assert len(x_values) == 100
+    assert len(y_values) == 100
+    assert real_roots == []
+    assert all(math.isfinite(value) for value in x_values)
+    assert all(math.isfinite(value) for value in y_values)

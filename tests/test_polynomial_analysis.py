@@ -225,3 +225,49 @@ def test_normalized_residual_with_inexact_float_root():
     assert item["root"] == Fraction(1, 10)
     assert item["absolute_residual"] > 0.0
     assert 0.0 < item["normalized_residual"] <= 1.0
+
+
+def test_distinct_rational_root_count():
+    result = analyze_polynomial([1, -6, 11, -6])
+
+    assert result["distinct_rational_root_count"] == 3
+
+
+def test_total_rational_root_multiplicity():
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    assert result["total_rational_root_multiplicity"] == 3
+
+
+def test_repeated_rational_root_flag():
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    assert result["has_repeated_rational_roots"] is True
+
+
+def test_no_repeated_rational_root_flag():
+    result = analyze_polynomial([1, -6, 11, -6])
+
+    assert result["has_repeated_rational_roots"] is False
+
+
+def test_unresolved_factor_flag():
+    result = analyze_polynomial([1, 0, 1])
+
+    assert result["has_unresolved_factor"] is True
+
+
+def test_no_unresolved_factor_flag():
+    result = analyze_polynomial([1, -3, 2])
+
+    assert result["has_unresolved_factor"] is False
+
+
+def test_root_multiplicity_and_remaining_degree_match_degree():
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    assert (
+        result["total_rational_root_multiplicity"]
+        + result["remaining_degree"]
+        == result["degree"]
+    )
