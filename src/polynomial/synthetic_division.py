@@ -207,8 +207,14 @@ def synthetic_division(coefficients, root, atol=1e-12, rtol=1e-12):
 
     absolute_remainder = abs(remainder)
 
-    # The leading coefficient is nonzero, so the scale is positive.
-    normalized_remainder = absolute_remainder / scale
+    # Floating-point underflow can reduce the evaluation scale to zero.
+    # Handle this case without performing an invalid division.
+    if scale == 0.0:
+        normalized_remainder = (
+            0.0 if absolute_remainder == 0.0 else float("inf")
+        )
+    else:
+        normalized_remainder = absolute_remainder / scale
 
     # ---------------------------------------------------------
     # 6. Calculate the numerical root-classification threshold.

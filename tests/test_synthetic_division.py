@@ -72,3 +72,11 @@ def test_tolerance_threshold_overflow():
 
     with pytest.raises(OverflowError):
         synthetic_division([1e308, 1e308], 1.0, atol=0.0, rtol=1e308)
+
+def test_subnormal_scale_underflow():
+    """Handle evaluation-scale underflow without division by zero."""
+    result = synthetic_division([5e-324, 0.0], 0.0)
+
+    assert result["evaluation_scale"] == 0.0
+    assert result["normalized_remainder"] == 0.0
+    assert result["is_root"] is True
