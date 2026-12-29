@@ -15,6 +15,7 @@ Scope:
 - Numerical residual verification.
 """
 
+import math
 from collections import Counter
 from fractions import Fraction
 from numbers import Integral
@@ -155,6 +156,59 @@ def _reconstruct_polynomial(rational_roots, remaining):
     }
 
 
+
+def _calculate_normalized_residual(coefficients, x, absolute_residual):
+    """
+    Calculate a scale-aware polynomial residual.
+
+    The denominator is evaluated using scaled logarithmic terms
+    to avoid overflow from direct powers and summation.
+    """
+
+    if absolute_residual == 0.0:
+        return 0.0
+
+    absolute_x = abs(x)
+
+    if absolute_x == 0.0:
+        denominator = abs(float(coefficients[-1]))
+        if denominator == 0.0:
+            raise ArithmeticError("Cannot normalize a nonzero residual.")
+        return absolute_residual / denominator
+
+    log_terms = []
+
+    for index, coefficient in enumerate(coefficients):
+        coefficient = abs(coefficient)
+
+        if coefficient == 0:
+            continue
+
+        power = len(coefficients) - index - 1
+
+        log_terms.append(
+            math.log(coefficient) + power * math.log(absolute_x)
+        )
+
+    if not log_terms:
+        raise ArithmeticError("Cannot normalize a nonzero residual.")
+
+    maximum = max(log_terms)
+
+    scaled_sum = math.fsum(
+        math.exp(term - maximum)
+        for term in log_terms
+    )
+
+    log_denominator = maximum + math.log(scaled_sum)
+    log_residual = math.log(absolute_residual)
+    log_ratio = log_residual - log_denominator
+
+    if log_ratio >= 0:
+        return 1.0
+
+    return math.exp(log_ratio)
+
 def analyze_polynomial(coefficients):
     """
     Perform exact rational-root analysis of an integer polynomial.
@@ -209,10 +263,19 @@ def analyze_polynomial(coefficients):
             float(root),
         )
 
+        absolute_residual = abs(residual)
+
+        normalized_residual = _calculate_normalized_residual(
+            normalized,
+            float(root),
+            absolute_residual,
+        )
+
         verification.append({
             "root": root,
             "multiplicity": item["multiplicity"],
-            "absolute_residual": abs(residual),
+            "absolute_residual": absolute_residual,
+            "normalized_residual": normalized_residual,
         })
 
     # 6. Preserve the unresolved polynomial exactly.

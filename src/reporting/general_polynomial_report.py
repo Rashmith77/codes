@@ -229,20 +229,30 @@ def generate_general_polynomial_report(
             raise ValueError("Each verification entry must be a dictionary.")
 
         if not {
-            "root", "multiplicity", "absolute_residual"
+            "root",
+            "multiplicity",
+            "absolute_residual",
+            "normalized_residual",
         }.issubset(item):
             raise ValueError("Invalid verification entry.")
 
         residual = item["absolute_residual"]
+        normalized_residual = item["normalized_residual"]
 
-        if (
-            isinstance(residual, bool)
-            or not isinstance(residual, (int, float))
-            or not math.isfinite(residual)
-            or residual < 0
-        ):
+        for value in (residual, normalized_residual):
+            if (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or value < 0
+            ):
+                raise ValueError(
+                    "Residuals must be finite and non-negative."
+                )
+
+        if normalized_residual > 1.0:
             raise ValueError(
-                "Residuals must be finite and non-negative."
+                "Normalized residual must not exceed 1."
             )
 
         multiplicity = item["multiplicity"]
@@ -336,6 +346,7 @@ def generate_general_polynomial_report(
             f"<td>{root_value}</td>"
             f"<td>{item['multiplicity']}</td>"
             f"<td>{item['absolute_residual']:.6e}</td>"
+            f"<td>{item['normalized_residual']:.6e}</td>"
             "</tr>"
         )
 
@@ -530,14 +541,16 @@ def generate_general_polynomial_report(
         <th>Root</th>
         <th>Multiplicity</th>
         <th>Absolute residual</th>
+        <th>Normalized residual</th>
     </tr>
     {verification_rows}
 </table>
 
 <p>
-    The absolute residual measures the magnitude of P(r)
-    when the original polynomial is evaluated numerically
-    at the discovered root r.
+    The absolute residual measures the magnitude of P(r) when the
+    original polynomial is evaluated numerically at the discovered
+    root r. The normalized residual scales this value by the sum of
+    the absolute polynomial terms evaluated at r.
 </p>
 
 <h2>4. Remaining Polynomial</h2>

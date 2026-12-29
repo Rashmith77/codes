@@ -174,3 +174,54 @@ def test_exact_reconstruction_with_repeated_zero_roots():
         {"root": Fraction(2), "multiplicity": 1},
     ]
     assert result["reconstruction"]["verified"] is True
+
+
+def test_normalized_residual_is_reported():
+    """Every extracted root has a finite normalized residual."""
+    result = analyze_polynomial([1, -4, 1, 6])
+
+    for item in result["verification"]:
+        assert "normalized_residual" in item
+        assert 0.0 <= item["normalized_residual"] <= 1.0
+
+
+def test_normalized_residual_for_exact_root_is_zero():
+    """Exactly representable roots produce zero numerical residual."""
+    result = analyze_polynomial([1, -3, 2])
+
+    assert all(
+        item["normalized_residual"] == 0.0
+        for item in result["verification"]
+    )
+
+
+def test_normalized_residual_with_fractional_root():
+    """Fractional rational roots retain normalized verification."""
+    result = analyze_polynomial([2, -1])
+
+    item = result["verification"][0]
+
+    assert item["root"] == Fraction(1, 2)
+    assert item["normalized_residual"] == 0.0
+
+
+def test_normalized_residual_for_repeated_roots():
+    """Repeated roots retain their normalized residual entries."""
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    assert len(result["verification"]) == 2
+    assert all(
+        item["normalized_residual"] >= 0.0
+        for item in result["verification"]
+    )
+
+
+def test_normalized_residual_with_inexact_float_root():
+    """An inexact floating-point root produces a finite residual."""
+    result = analyze_polynomial([10, -1])
+
+    item = result["verification"][0]
+
+    assert item["root"] == Fraction(1, 10)
+    assert item["absolute_residual"] > 0.0
+    assert 0.0 < item["normalized_residual"] <= 1.0

@@ -290,3 +290,39 @@ def test_report_rejects_inconsistent_reconstruction_status(tmp_path):
         generate_general_polynomial_report(
             result, png, interactive, report
         )
+
+
+@pytest.mark.parametrize("invalid_residual", [
+    float("nan"),
+    float("inf"),
+    float("-inf"),
+    -1.0,
+    True,
+    1.1,
+])
+def test_report_rejects_invalid_normalized_residual(
+    tmp_path, invalid_residual
+):
+    """Normalized residuals must be finite and between zero and one."""
+
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([1, -3, 2])
+
+    result["verification"][0]["normalized_residual"] = invalid_residual
+
+    with pytest.raises(ValueError):
+        generate_general_polynomial_report(
+            result, png, interactive, report
+        )
+
+
+def test_report_displays_normalized_residual(tmp_path):
+    """The HTML report displays normalized residual values."""
+
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([1, -3, 2])
+
+    generate_general_polynomial_report(result, png, interactive, report)
+    content = report.read_text(encoding="utf-8")
+
+    assert "Normalized residual" in content

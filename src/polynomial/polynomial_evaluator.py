@@ -1,4 +1,3 @@
-
 """
 Module: polynomial_evaluator.py
 
@@ -7,28 +6,17 @@ Project:
 
 Purpose:
     Evaluate arbitrary-degree polynomials using
-    the generalized Horner's method.
+    generalized Horner's method.
 
 Polynomial representation:
     P(x) = a_n*x^n + ... + a_1*x + a_0
 
 Coefficient convention:
-    Coefficients must be supplied in descending
-    order of powers.
-
-    Example:
-        2*x^3 - 3*x^2 + 4*x - 5
-
-        coefficients = [2, -3, 4, -5]
+    Coefficients must be supplied in descending order.
 
 Numerical method:
-    Generalized Horner's recurrence.
-
-    b_n = a_n
-
-    b_k = a_k + x*b_(k+1)
-
-    P(x) = b_0
+    Generalized Horner recurrence, using fused
+    multiply-add where available.
 """
 
 import math
@@ -63,10 +51,9 @@ def evaluate_polynomial(
     ValueError
         If inputs are empty or non-finite.
     OverflowError
-        If numerical evaluation overflows.
+        If conversion or numerical evaluation overflows.
     """
 
-    # Validate the coefficient container.
     if isinstance(coefficients, (str, bytes)):
         raise TypeError("Coefficients must be a numerical sequence.")
 
@@ -80,7 +67,6 @@ def evaluate_polynomial(
     if not values:
         raise ValueError("Coefficient sequence cannot be empty.")
 
-    # Validate and convert coefficients.
     validated_coefficients = []
 
     for index, coefficient in enumerate(values):
@@ -92,7 +78,13 @@ def evaluate_polynomial(
                 f"Coefficient at index {index} must be real."
             )
 
-        value = float(coefficient)
+        try:
+            value = float(coefficient)
+        except OverflowError as exc:
+            raise OverflowError(
+                f"Coefficient at index {index} is too large "
+                "for floating-point evaluation."
+            ) from exc
 
         if not math.isfinite(value):
             raise ValueError(
@@ -101,21 +93,29 @@ def evaluate_polynomial(
 
         validated_coefficients.append(value)
 
-    # Validate evaluation point.
     if isinstance(x, bool) or not isinstance(x, Real):
         raise TypeError("Evaluation point x must be real.")
 
-    x_value = float(x)
+    try:
+        x_value = float(x)
+    except OverflowError as exc:
+        raise OverflowError(
+            "Evaluation point x is too large for floating-point evaluation."
+        ) from exc
 
     if not math.isfinite(x_value):
         raise ValueError("Evaluation point x must be finite.")
 
-    # Generalized Horner recurrence.
     result = validated_coefficients[0]
+
+    fma = getattr(math, "fma", None)
 
     for coefficient in validated_coefficients[1:]:
 
-        result = result * x_value + coefficient
+        if fma is not None:
+            result = fma(result, x_value, coefficient)
+        else:
+            result = result * x_value + coefficient
 
         if not math.isfinite(result):
             raise OverflowError(
