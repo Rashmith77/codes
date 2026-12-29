@@ -2,11 +2,8 @@
 Module: run_archive.py
 
 Purpose:
-    Preserve the original input and execution metadata for every
-    polynomial analysis run.
-
-Each execution receives a unique directory under:
-    data/raw/polynomial_runs/
+    Preserve original input, execution metadata, output files,
+    and integrity checksums for every polynomial analysis run.
 """
 
 import hashlib
@@ -21,11 +18,13 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
 
+_EXCLUDED_OUTPUTS = {"archive_metadata", "archive_input", "log"}
+
+
 def _get_package_versions():
     """Collect versions of important scientific Python packages."""
 
     packages = ["numpy", "scipy", "matplotlib", "plotly"]
-
     versions = {}
 
     for package in packages:
@@ -70,15 +69,42 @@ def _write_json(path, data):
     temporary_path.replace(path)
 
 
-def create_run_archive(project_root, coefficients, num_points):
-    """
-    Create a unique archive for one polynomial analysis execution.
+def _calculate_sha256(file_path):
+    """Calculate a file's SHA-256 checksum in chunks."""
 
-    Returns
-    -------
-    dict
-        Run ID, archive directory, input path, and metadata path.
-    """
+    file_path = Path(file_path)
+    sha256 = hashlib.sha256()
+
+    with file_path.open("rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            sha256.update(chunk)
+
+    return sha256.hexdigest()
+
+
+def _validate_archive_output(archive_directory, output_path):
+    """Require an output file to be inside its execution archive."""
+
+    archive_directory = Path(archive_directory).resolve()
+    output_path = Path(output_path).resolve()
+
+    try:
+        output_path.relative_to(archive_directory)
+    except ValueError as exc:
+        raise ValueError(
+            f"Output must be inside the execution archive: {output_path}"
+        ) from exc
+
+    if not output_path.is_file():
+        raise FileNotFoundError(
+            f"Output file does not exist: {output_path}"
+        )
+
+    return output_path
+
+
+def create_run_archive(project_root, coefficients, num_points):
+    """Create a unique archive for one polynomial analysis execution."""
 
     project_root = Path(project_root).resolve()
 
@@ -122,16 +148,13 @@ def create_run_archive(project_root, coefficients, num_points):
         "error": None,
     }
 
-    # Save the original input first.
     _write_json(input_path, input_data)
 
-    # Calculate the checksum of the archived input.
     metadata["integrity"] = {
         "input_sha256": _calculate_sha256(input_path),
         "outputs_sha256": {},
     }
 
-    # Save metadata containing the input checksum.
     _write_json(metadata_path, metadata)
 
     return {
@@ -144,55 +167,68 @@ def create_run_archive(project_root, coefficients, num_points):
 
 def update_run_metadata(metadata_path, status, outputs=None, error=None):
     """
-    Update an existing run's execution status and output information.
+    Update execution status and optionally register output checksums.
 
-    Parameters
-    ----------
-    metadata_path : str or Path
-        Location of execution_metadata.json.
-    status : str
-        Execution status, normally 'completed' or 'failed'.
-    outputs : dict, optional
-        Generated output names and file paths.
-    error : Exception, optional
-        Exception raised during a failed execution.
+    'started' registers outputs without completing the run.
+    'completed' records successful completion.
+    'failed' records an unsuccessful execution.
     """
 
-    if status not in {"completed", "failed"}:
-        raise ValueError("status must be 'completed' or 'failed'.")
+    if status not in {"started", "completed", "failed"}:
+        raise ValueError(
+            "status must be 'started', 'completed', or 'failed'."
+        )
 
-    metadata_path = Path(metadata_path)
+    metadata_path = Path(metadata_path).resolve()
+    archive_directory = metadata_path.parent
+
+    if not metadata_path.is_file():
+        raise FileNotFoundError(
+            f"Execution metadata not found: {metadata_path}"
+        )
 
     with metadata_path.open("r", encoding="utf-8") as file:
         metadata = json.load(file)
 
+    if not isinstance(metadata, dict):
+        raise ValueError("Invalid execution metadata.")
+
     metadata["status"] = status
-    metadata["completed_at_utc"] = datetime.now(timezone.utc).isoformat()
+
+    if status == "completed":
+        metadata["completed_at_utc"] = datetime.now(
+            timezone.utc
+        ).isoformat()
+        metadata["error"] = None
+
+    elif status == "started":
+        metadata["completed_at_utc"] = None
 
     if outputs is not None:
-        metadata["outputs"] = {
-            name: str(path)
-            for name, path in outputs.items()
-        }
+        if not isinstance(outputs, dict):
+            raise ValueError("outputs must be a dictionary.")
 
-        # Calculate checksums for existing output files.
+        recorded_outputs = {}
         output_hashes = {}
 
         for name, path in outputs.items():
-
-            # Exclude metadata because it changes during this update.
-            if name in {"archive_metadata", "archive_input", "log"}:
-                continue
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Output names must be non-empty strings.")
 
             output_path = Path(path)
+            recorded_outputs[name] = str(output_path)
 
-            if not output_path.is_file():
-                raise FileNotFoundError(
-                    f"Output file does not exist: {output_path}"
-                )
+            if name in _EXCLUDED_OUTPUTS:
+                continue
 
-            output_hashes[name] = _calculate_sha256(output_path)
+            validated_path = _validate_archive_output(
+                archive_directory,
+                output_path,
+            )
 
+            output_hashes[name] = _calculate_sha256(validated_path)
+
+        metadata["outputs"] = recorded_outputs
         metadata.setdefault("integrity", {})
         metadata["integrity"]["outputs_sha256"] = output_hashes
 
@@ -204,55 +240,11 @@ def update_run_metadata(metadata_path, status, outputs=None, error=None):
 
     _write_json(metadata_path, metadata)
 
-def _calculate_sha256(file_path):
-    """
-    Calculate the SHA-256 checksum of a file.
-
-    Reads the file in chunks to avoid loading large files
-    entirely into memory.
-
-    Parameters
-    ----------
-    file_path : str or Path
-        Path to the file.
-
-    Returns
-    -------
-    str
-        Hexadecimal SHA-256 checksum.
-    """
-
-    file_path = Path(file_path)
-
-    sha256 = hashlib.sha256()
-
-    with file_path.open("rb") as file:
-        for chunk in iter(lambda: file.read(1024 * 1024), b""):
-            sha256.update(chunk)
-
-    return sha256.hexdigest()
-
-
 
 def verify_run_archive(archive_directory):
-    """
-    Verify the integrity of an archived polynomial analysis run.
+    """Verify archived input and output files against stored checksums."""
 
-    Recalculates SHA-256 checksums for the archived input and
-    generated outputs, then compares them with stored checksums.
-
-    Parameters
-    ----------
-    archive_directory : str or Path
-        Directory containing input.json and execution_metadata.json.
-
-    Returns
-    -------
-    dict
-        Structured integrity verification report.
-    """
-
-    archive_directory = Path(archive_directory)
+    archive_directory = Path(archive_directory).resolve()
 
     metadata_path = archive_directory / "execution_metadata.json"
     input_path = archive_directory / "input.json"
@@ -265,14 +257,13 @@ def verify_run_archive(archive_directory):
     with metadata_path.open("r", encoding="utf-8") as file:
         metadata = json.load(file)
 
+    if not isinstance(metadata, dict):
+        raise ValueError("Invalid execution metadata.")
+
     integrity = metadata.get("integrity", {})
 
     if not isinstance(integrity, dict):
         raise ValueError("Invalid integrity metadata.")
-
-    # ---------------------------------------------------------
-    # 1. Verify the original input file
-    # ---------------------------------------------------------
 
     expected_input_hash = integrity.get("input_sha256")
 
@@ -303,10 +294,6 @@ def verify_run_archive(archive_directory):
             "actual_sha256": actual_input_hash,
         }
 
-    # ---------------------------------------------------------
-    # 2. Verify generated output files
-    # ---------------------------------------------------------
-
     output_results = {}
 
     recorded_outputs = metadata.get("outputs", {})
@@ -319,47 +306,52 @@ def verify_run_archive(archive_directory):
         raise ValueError("Invalid output checksum metadata.")
 
     for name, path in recorded_outputs.items():
+        if name in _EXCLUDED_OUTPUTS:
+            continue
 
-        # The metadata file cannot verify its own checksum.
-        if name in {"archive_metadata", "archive_input", "log"}:
+        output_path = Path(path)
+
+        try:
+            validated_path = _validate_archive_output(
+                archive_directory,
+                output_path,
+            )
+        except ValueError:
+            output_results[name] = {
+                "status": "outside_archive",
+                "path": str(output_path),
+                "expected_sha256": expected_output_hashes.get(name),
+                "actual_sha256": None,
+            }
+            continue
+        except FileNotFoundError:
+            output_results[name] = {
+                "status": "missing",
+                "path": str(output_path),
+                "expected_sha256": expected_output_hashes.get(name),
+                "actual_sha256": None,
+            }
             continue
 
         expected_hash = expected_output_hashes.get(name)
-        output_path = Path(path)
+        actual_hash = _calculate_sha256(validated_path)
 
-        if not output_path.is_file():
-            status = "missing"
-            actual_hash = None
-
-        elif not expected_hash:
+        if not expected_hash:
             status = "unverifiable"
-            actual_hash = _calculate_sha256(output_path)
-
+        elif actual_hash == expected_hash:
+            status = "valid"
         else:
-            actual_hash = _calculate_sha256(output_path)
-
-            status = (
-                "valid"
-                if actual_hash == expected_hash
-                else "modified"
-            )
+            status = "modified"
 
         output_results[name] = {
             "status": status,
-            "path": str(output_path),
+            "path": str(validated_path),
             "expected_sha256": expected_hash,
             "actual_sha256": actual_hash,
         }
 
-    # ---------------------------------------------------------
-    # 3. Determine overall archive integrity
-    # ---------------------------------------------------------
-
-    all_statuses = [
-        input_result["status"]
-    ] + [
-        result["status"]
-        for result in output_results.values()
+    all_statuses = [input_result["status"]] + [
+        result["status"] for result in output_results.values()
     ]
 
     overall_status = (

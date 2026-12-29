@@ -1,9 +1,10 @@
 """
 Reusable execution logger for mathematical computing pipelines.
 
-Supports separate log files for different analysis modules.
+Supports independent log files for different project directories.
 """
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -13,25 +14,7 @@ def configure_logger(
     logger_name: str = "quadratic_analysis",
     log_filename: str = "quadratic_analysis.log",
 ) -> logging.Logger:
-    """
-    Configure a logger that writes to a file and the terminal.
-
-    Existing handlers are removed to prevent duplicate messages.
-
-    Parameters
-    ----------
-    log_directory : str or Path
-        Directory where the log file will be stored.
-    logger_name : str
-        Unique name identifying the pipeline logger.
-    log_filename : str
-        Name of the log file.
-
-    Returns
-    -------
-    logging.Logger
-        Configured logger instance.
-    """
+    """Configure an independent file and console logger."""
 
     if not isinstance(logger_name, str) or not logger_name.strip():
         raise ValueError("logger_name must be a non-empty string.")
@@ -46,14 +29,22 @@ def configure_logger(
     destination = Path(log_directory)
     destination.mkdir(parents=True, exist_ok=True)
 
-    logger = logging.getLogger(logger_name)
+    log_path = (destination / log_filename).resolve()
+
+    # Give each destination its own logger.
+    path_hash = hashlib.sha256(
+        str(log_path).encode("utf-8")
+    ).hexdigest()[:12]
+
+    unique_logger_name = f"{logger_name}.{path_hash}"
+
+    logger = logging.getLogger(unique_logger_name)
     logger.setLevel(logging.INFO)
     logger.propagate = False
 
-    # Remove old handlers to avoid duplicate messages.
-    for handler in logger.handlers[:]:
-        handler.close()
-        logger.removeHandler(handler)
+    # Reuse existing handlers for the same destination.
+    if getattr(logger, "_polynomial_pipeline_configured", False):
+        return logger
 
     formatter = logging.Formatter(
         fmt="%(asctime)s | %(levelname)s | %(message)s",
@@ -61,7 +52,7 @@ def configure_logger(
     )
 
     file_handler = logging.FileHandler(
-        destination / log_filename,
+        log_path,
         encoding="utf-8",
     )
     file_handler.setLevel(logging.INFO)
@@ -73,5 +64,7 @@ def configure_logger(
 
     logger.addHandler(file_handler)
     logger.addHandler(console_handler)
+
+    logger._polynomial_pipeline_configured = True
 
     return logger

@@ -189,7 +189,7 @@ def test_failed_pipeline_preserves_failed_archive(tmp_path):
     assert input_data["coefficients"] == [0, 1]
     assert metadata["status"] == "failed"
     assert metadata["error"]["type"] == "ValueError"
-    assert metadata["completed_at_utc"] is not None
+    assert metadata["completed_at_utc"] is None
 
 
 def test_consecutive_runs_preserve_independent_outputs(tmp_path):
