@@ -104,3 +104,73 @@ def test_constant_polynomial_rejected():
 def test_string_input_rejected():
     with pytest.raises(TypeError):
         analyze_polynomial("1,2,3")
+
+
+def test_exact_reconstruction_with_distinct_roots():
+    """Reconstruct a polynomial with three distinct rational roots."""
+    result = analyze_polynomial([1, -4, 1, 6])
+
+    assert result["reconstruction"]["verified"] is True
+    assert result["reconstruction"]["reconstructed_coefficients"] == [
+        Fraction(1), Fraction(-4), Fraction(1), Fraction(6)
+    ]
+    assert len(result["factorization"]["linear_factors"]) == 3
+
+
+def test_exact_reconstruction_with_repeated_roots():
+    """Preserve repeated-root multiplicities in factorization."""
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    assert result["factorization"]["linear_factors"] == [
+        {"root": Fraction(1), "multiplicity": 2},
+        {"root": Fraction(2), "multiplicity": 1},
+    ]
+    assert result["reconstruction"]["verified"] is True
+
+
+def test_exact_reconstruction_with_fractional_root():
+    """Reconstruct a polynomial with a non-integer rational root."""
+    result = analyze_polynomial([2, -1])
+
+    assert result["factorization"]["linear_factors"] == [
+        {"root": Fraction(1, 2), "multiplicity": 1},
+    ]
+    assert result["factorization"]["remaining_factor"] == [
+        Fraction(2)
+    ]
+    assert result["reconstruction"]["verified"] is True
+
+
+def test_exact_reconstruction_with_unresolved_factor():
+    """Preserve an unresolved factor without claiming it has no roots."""
+    result = analyze_polynomial([1, 0, -2, 0])
+
+    assert result["rational_roots"] == [
+        {"value": Fraction(0), "multiplicity": 1}
+    ]
+    assert result["factorization"]["remaining_factor"] == [
+        Fraction(1), Fraction(0), Fraction(-2)
+    ]
+    assert result["reconstruction"]["verified"] is True
+    assert result["complete"] is False
+
+
+def test_exact_reconstruction_with_negative_leading_coefficient():
+    """Preserve the original negative leading coefficient."""
+    result = analyze_polynomial([-1, 3, -2])
+
+    assert result["reconstruction"]["verified"] is True
+    assert result["reconstruction"]["reconstructed_coefficients"] == [
+        Fraction(-1), Fraction(3), Fraction(-2)
+    ]
+
+
+def test_exact_reconstruction_with_repeated_zero_roots():
+    """Reconstruct a polynomial containing repeated zero roots."""
+    result = analyze_polynomial([1, -2, 0, 0, 0])
+
+    assert result["factorization"]["linear_factors"] == [
+        {"root": Fraction(0), "multiplicity": 3},
+        {"root": Fraction(2), "multiplicity": 1},
+    ]
+    assert result["reconstruction"]["verified"] is True

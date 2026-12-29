@@ -83,6 +83,78 @@ def _classify_rational_roots(roots):
     return f"{count} distinct rational roots"
 
 
+def _multiply_polynomials(first, second):
+    """
+    Multiply two polynomials using exact rational arithmetic.
+
+    Coefficients are stored in descending order.
+    """
+
+    result = [
+        Fraction(0)
+        for _ in range(len(first) + len(second) - 1)
+    ]
+
+    for i, first_coefficient in enumerate(first):
+        for j, second_coefficient in enumerate(second):
+            result[i + j] += (
+                Fraction(first_coefficient)
+                * Fraction(second_coefficient)
+            )
+
+    return result
+
+
+def _reconstruct_polynomial(rational_roots, remaining):
+    """
+    Reconstruct a polynomial from its extracted rational factors
+    and its remaining polynomial.
+
+    Returns exact coefficients and an exact verification result.
+    """
+
+    reconstructed = [Fraction(1)]
+
+    linear_factors = []
+
+    for item in rational_roots:
+        root = Fraction(item["value"])
+        multiplicity = item["multiplicity"]
+
+        linear_factors.append({
+            "root": root,
+            "multiplicity": multiplicity,
+        })
+
+        linear_factor = [
+            Fraction(1),
+            -root,
+        ]
+
+        for _ in range(multiplicity):
+            reconstructed = _multiply_polynomials(
+                reconstructed,
+                linear_factor,
+            )
+
+    reconstructed = _multiply_polynomials(
+        reconstructed,
+        remaining,
+    )
+
+    return {
+        "factorization": {
+            "linear_factors": linear_factors,
+            "remaining_factor": [
+                Fraction(value) for value in remaining
+            ],
+        },
+        "reconstruction": {
+            "reconstructed_coefficients": reconstructed,
+        },
+    }
+
+
 def analyze_polynomial(coefficients):
     """
     Perform exact rational-root analysis of an integer polynomial.
@@ -155,7 +227,28 @@ def analyze_polynomial(coefficients):
         structured_roots
     )
 
-    # 8. Return the standardized analysis result.
+    # 8. Reconstruct the original polynomial exactly.
+    reconstruction_result = _reconstruct_polynomial(
+        structured_roots,
+        remaining,
+    )
+
+    reconstructed_coefficients = (
+        reconstruction_result["reconstruction"][
+            "reconstructed_coefficients"
+        ]
+    )
+
+    reconstruction_verified = (
+        reconstructed_coefficients
+        == [Fraction(value) for value in normalized]
+    )
+
+    reconstruction_result["reconstruction"]["verified"] = (
+        reconstruction_verified
+    )
+
+    # 9. Return the standardized analysis result.
     return {
         "coefficients": normalized,
         "degree": degree,
@@ -165,4 +258,5 @@ def analyze_polynomial(coefficients):
         "remaining_degree": remaining_degree,
         "complete": rational_result["complete"],
         "classification": classification,
+        **reconstruction_result,
     }

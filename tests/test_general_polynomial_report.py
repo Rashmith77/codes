@@ -237,3 +237,56 @@ def test_report_rejects_invalid_multiplicity(tmp_path):
         generate_general_polynomial_report(
             result, png, interactive, report
         )
+
+
+def test_report_displays_exact_repeated_factorization(tmp_path):
+    """The report must display exact factors and repeated multiplicity."""
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([1, -4, 5, -2])
+
+    generate_general_polynomial_report(result, png, interactive, report)
+    content = report.read_text(encoding="utf-8")
+
+    assert "Exact Factorization and Reconstruction" in content
+    assert "(x - 1)^2" in content
+    assert "(x - 2)" in content
+    assert "Verified:" in content
+    assert "Reconstructed polynomial: x^3 - 4x^2 + 5x - 2" in content
+
+
+def test_report_displays_fractional_factorization(tmp_path):
+    """Fractional rational roots must remain exact in the report."""
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([2, -1])
+
+    generate_general_polynomial_report(result, png, interactive, report)
+    content = report.read_text(encoding="utf-8")
+
+    assert "(x - 1/2)" in content
+    assert "(2)" in content
+    assert "Verified:" in content
+
+
+def test_report_preserves_unresolved_factor(tmp_path):
+    """An unresolved polynomial factor must be shown explicitly."""
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([1, 0, -2, 0])
+
+    generate_general_polynomial_report(result, png, interactive, report)
+    content = report.read_text(encoding="utf-8")
+
+    assert "x × (x^2 - 2)" in content
+    assert "A nonconstant polynomial factor remains" in content
+    assert "Verified:" in content
+
+
+def test_report_rejects_inconsistent_reconstruction_status(tmp_path):
+    """The report must reject a false reconstruction verification flag."""
+    png, interactive, report = create_test_files(tmp_path)
+    result = analyze_polynomial([1, -3, 2])
+    result["reconstruction"]["verified"] = False
+
+    with pytest.raises(ValueError, match="inconsistent"):
+        generate_general_polynomial_report(
+            result, png, interactive, report
+        )

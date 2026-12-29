@@ -77,6 +77,39 @@ def _format_polynomial(coefficients):
     return "".join(terms) if terms else "0"
 
 
+def _format_linear_factor(root):
+    """Format an exact rational linear factor."""
+    root = Fraction(root)
+
+    if root == 0:
+        return "x"
+
+    if root > 0:
+        return f"(x - {_format_number(root)})"
+
+    return f"(x + {_format_number(abs(root))})"
+
+
+def _format_factorization(factorization):
+    """Build a readable exact factorization expression."""
+    factors = []
+
+    for item in factorization["linear_factors"]:
+        factor = _format_linear_factor(item["root"])
+        multiplicity = item["multiplicity"]
+
+        if multiplicity > 1:
+            factor += f"^{multiplicity}"
+
+        factors.append(factor)
+
+    remaining = _format_polynomial(
+        factorization["remaining_factor"]
+    )
+
+    factors.append(f"({remaining})")
+    return " × ".join(factors)
+
 def generate_general_polynomial_report(
     result: dict,
     png_path: Path,
@@ -115,6 +148,8 @@ def generate_general_polynomial_report(
         "remaining_degree",
         "complete",
         "classification",
+        "factorization",
+        "reconstruction",
     }
 
     missing_keys = required_keys.difference(result)
@@ -317,6 +352,77 @@ def generate_general_polynomial_report(
         str(result["classification"])
     )
 
+
+    factorization = result["factorization"]
+    reconstruction = result["reconstruction"]
+
+    if not isinstance(factorization, dict):
+        raise ValueError("Factorization must be a dictionary.")
+
+    if not {"linear_factors", "remaining_factor"}.issubset(factorization):
+        raise ValueError("Invalid factorization structure.")
+
+    if not isinstance(factorization["linear_factors"], list):
+        raise ValueError("Linear factors must be a list.")
+
+    if factorization["remaining_factor"] != remaining:
+        raise ValueError(
+            "Factorization remaining factor does not match the analysis result."
+        )
+
+    for factor in factorization["linear_factors"]:
+        if not isinstance(factor, dict):
+            raise ValueError("Each linear factor must be a dictionary.")
+
+        if not {"root", "multiplicity"}.issubset(factor):
+            raise ValueError("Invalid linear factor entry.")
+
+        if not isinstance(factor["root"], Fraction):
+            raise ValueError("Linear factor roots must be Fraction objects.")
+
+        multiplicity = factor["multiplicity"]
+        if (
+            isinstance(multiplicity, bool)
+            or not isinstance(multiplicity, Integral)
+            or multiplicity < 1
+        ):
+            raise ValueError("Linear factor multiplicity must be positive.")
+
+    if not isinstance(reconstruction, dict):
+        raise ValueError("Reconstruction must be a dictionary.")
+
+    if not {"reconstructed_coefficients", "verified"}.issubset(reconstruction):
+        raise ValueError("Invalid reconstruction structure.")
+
+    if not isinstance(reconstruction["verified"], bool):
+        raise ValueError("Reconstruction verification must be a boolean.")
+
+    reconstructed = reconstruction["reconstructed_coefficients"]
+
+    if not isinstance(reconstructed, list) or not reconstructed:
+        raise ValueError("Reconstructed coefficients must be a non-empty list.")
+
+    if reconstruction["verified"] != (
+        [Fraction(value) for value in reconstructed]
+        == [Fraction(value) for value in coefficients]
+    ):
+        raise ValueError("Reconstruction verification status is inconsistent.")
+
+    factorization_expression = html.escape(
+        _format_factorization(factorization)
+    )
+
+    reconstructed_polynomial = html.escape(
+        _format_polynomial(reconstructed)
+    )
+
+    reconstruction_status = (
+        "Verified: reconstructed coefficients match the original polynomial."
+        if reconstruction["verified"]
+        else "Not verified: reconstructed coefficients do not match."
+    )
+    reconstruction_status = html.escape(reconstruction_status)
+
     if result["complete"]:
         completion_message = (
             "All nonconstant factors were extracted as rational "
@@ -446,7 +552,21 @@ def generate_general_polynomial_report(
     {completion_message}
 </div>
 
-<h2>5. Static Visualization</h2>
+<h2>5. Exact Factorization and Reconstruction</h2>
+
+<p class="equation">
+    P(x) = {factorization_expression}
+</p>
+
+<p>
+    Reconstructed polynomial: {reconstructed_polynomial}
+</p>
+
+<div class="notice">
+    {reconstruction_status}
+</div>
+
+<h2>6. Static Visualization</h2>
 
 <img
     class="figure"
@@ -454,7 +574,7 @@ def generate_general_polynomial_report(
     alt="General polynomial plot"
 >
 
-<h2>6. Interactive Visualization</h2>
+<h2>7. Interactive Visualization</h2>
 
 <p>
     <a href="{interactive_link}" target="_blank" rel="noopener noreferrer">
@@ -462,7 +582,7 @@ def generate_general_polynomial_report(
     </a>
 </p>
 
-<h2>7. Algorithm Scope and Limitations</h2>
+<h2>8. Algorithm Scope and Limitations</h2>
 
 <ul>
     <li>
@@ -481,7 +601,7 @@ def generate_general_polynomial_report(
     </li>
 </ul>
 
-<h2>8. Interpretation</h2>
+<h2>9. Interpretation</h2>
 
 <p>
     This analysis identifies rational roots that can be extracted
