@@ -40,7 +40,7 @@ def test_json_export_preserves_all_methods_and_histories(tmp_path):
 
     data = json.loads(output.read_text(encoding="utf-8"))
 
-    assert len(data) == 6
+    assert len(data) == 7
     assert set(data) == {
         "Bisection",
         "Regula Falsi",
@@ -48,6 +48,7 @@ def test_json_export_preserves_all_methods_and_histories(tmp_path):
         "Newton-Raphson",
         "Secant",
         "Brent",
+        "Ridder",
     }
 
     for item in data.values():
@@ -67,7 +68,7 @@ def test_csv_export_contains_expected_fields(tmp_path):
     with output.open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
 
-    assert len(rows) == 6
+    assert len(rows) == 7
 
     expected_fields = {
         "method",

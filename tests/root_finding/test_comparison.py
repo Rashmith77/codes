@@ -32,7 +32,7 @@ def run_benchmark(reference_root=1.5213797068):
     )
 
 
-def test_comparison_returns_all_six_methods():
+def test_comparison_returns_all_seven_methods():
     results = run_benchmark()
 
     assert set(results) == {
@@ -42,6 +42,7 @@ def test_comparison_returns_all_six_methods():
         "Newton-Raphson",
         "Secant",
         "Brent",
+        "Ridder",
     }
 
 

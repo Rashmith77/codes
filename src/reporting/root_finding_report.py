@@ -263,7 +263,7 @@ calculated using the original benchmark equation.
 <h2>9. Conclusion</h2>
 
 <p>
-All five methods were evaluated using the same benchmark equation.
+All seven methods were evaluated using the same benchmark equation.
 Their iteration counts, function evaluations, computed roots and
 residuals provide a basis for comparing their performance under
 this particular experimental configuration.

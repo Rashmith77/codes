@@ -9,6 +9,7 @@ from src.root_finding.fixed_point import fixed_point
 from src.root_finding.newton_raphson import newton_raphson
 from src.root_finding.secant import secant
 from src.root_finding.brent import brent
+from src.root_finding.ridder import ridder
 
 from .benchmarks import get_benchmark, list_benchmarks
 
@@ -80,7 +81,7 @@ def run_benchmark(
     rel_tol=1e-12,
     max_iterations=1000,
 ):
-    """Run all six root-finding methods on one benchmark."""
+    """Run all seven root-finding methods on one benchmark."""
 
     for name, value in (
         ("root_tolerance", root_tolerance),
@@ -166,6 +167,16 @@ def run_benchmark(
         (
             "Brent",
             lambda: brent(
+                function,
+                *benchmark.interval,
+                abs_tol=abs_tol,
+                rel_tol=rel_tol,
+                max_iterations=max_iterations,
+            ),
+        ),
+        (
+            "Ridder",
+            lambda: ridder(
                 function,
                 *benchmark.interval,
                 abs_tol=abs_tol,

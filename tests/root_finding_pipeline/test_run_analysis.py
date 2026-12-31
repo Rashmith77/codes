@@ -26,7 +26,7 @@ def test_complete_pipeline_creates_all_artifacts(tmp_path):
         assert artifact.is_file(), f"Missing artifact: {relative_path}"
         assert artifact.stat().st_size > 0
 
-    assert len(result["comparison"]) == 6
+    assert len(result["comparison"]) == 7
     assert all(
         item.converged
         for item in result["comparison"].values()
