@@ -1,5 +1,6 @@
 """Numerical root-finding algorithms."""
 
+from .brent import BrentIteration, BrentResult, brent
 from .bisection import BisectionIteration, BisectionResult, bisection
 from .fixed_point import (
     FixedPointIteration,
@@ -19,6 +20,9 @@ from .regula_falsi import (
 from .secant import SecantIteration, SecantResult, secant
 
 __all__ = [
+    "BrentIteration",
+    "BrentResult",
+    "brent",
     "BisectionIteration",
     "BisectionResult",
     "bisection",

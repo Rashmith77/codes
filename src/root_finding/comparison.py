@@ -8,6 +8,7 @@ from .regula_falsi import regula_falsi
 from .fixed_point import fixed_point
 from .newton_raphson import newton_raphson
 from .secant import secant
+from .brent import brent
 from .validation import evaluate_function
 
 
@@ -42,7 +43,7 @@ def compare_root_finding_methods(
     residual_tol=1e-10,
     max_iterations=1000,
 ):
-    """Run and compare all five numerical root-finding methods.
+    """Run and compare all six numerical root-finding methods.
 
     Parameters
     ----------
@@ -125,6 +126,11 @@ def compare_root_finding_methods(
             "Secant",
             secant,
             (f, secant_x0, secant_x1),
+        ),
+        (
+            "Brent",
+            brent,
+            (f, interval[0], interval[1]),
         ),
     ]
 

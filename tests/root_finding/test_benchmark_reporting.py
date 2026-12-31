@@ -37,7 +37,7 @@ def test_json_export_creates_file_and_parent_directories(
     data = json.loads(output.read_text(encoding="utf-8"))
     assert len(data) == 5
     assert data[0]["benchmark_id"] == "linear"
-    assert len(data[0]["method_results"]) == 5
+    assert len(data[0]["method_results"]) == 6
 
 
 def test_json_export_preserves_solver_histories(benchmark_runs, tmp_path):
@@ -52,7 +52,7 @@ def test_json_export_preserves_solver_histories(benchmark_runs, tmp_path):
     assert "solver_result" in first_result
 
 
-def test_csv_export_contains_all_25_method_results(
+def test_csv_export_contains_all_30_method_results(
     benchmark_runs, tmp_path
 ):
     output = tmp_path / "benchmarks.csv"
@@ -61,7 +61,7 @@ def test_csv_export_contains_all_25_method_results(
     with output.open(encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file))
 
-    assert len(rows) == 25
+    assert len(rows) == 30
     assert rows[0]["benchmark_id"] == "linear"
     assert rows[0]["method"] == "Bisection"
     assert rows[0]["passed"] == "True"
@@ -119,7 +119,7 @@ def test_efficiency_analysis_selects_only_passing_methods():
     assert summary.function_evaluations is None
     assert summary.iterations is None
     assert summary.passing_methods == 0
-    assert summary.total_methods == 5
+    assert summary.total_methods == 6
 
 
 def test_efficiency_analysis_uses_function_evaluations_first(

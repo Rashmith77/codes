@@ -56,7 +56,7 @@ def benchmark_fixed_point(x):
 def run_root_finding_analysis(
     output_root="results/root_finding/runs",
 ):
-    """Run all five methods and save a complete experiment."""
+    """Run all six methods and save a complete experiment."""
 
     timestamp = datetime.now(timezone.utc).strftime(
         "%Y%m%d_%H%M%S_%f"

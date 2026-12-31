@@ -63,5 +63,5 @@ def test_pipeline_returns_all_benchmark_results(tmp_path):
     assert len(runs) == 5
 
     for benchmark in runs:
-        assert len(benchmark.method_results) == 5
+        assert len(benchmark.method_results) == 6
         assert all(item.passed for item in benchmark.method_results)

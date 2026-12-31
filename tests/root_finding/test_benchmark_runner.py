@@ -16,6 +16,7 @@ EXPECTED_METHODS = {
     "Fixed-Point",
     "Newton-Raphson",
     "Secant",
+    "Brent",
 }
 
 
@@ -41,7 +42,7 @@ def test_all_methods_pass_each_benchmark(benchmark_id):
 
     assert isinstance(report, BenchmarkRun)
     assert report.all_passed
-    assert len(report.method_results) == 5
+    assert len(report.method_results) == 6
 
     for result in report.method_results:
         assert result.passed
@@ -51,7 +52,7 @@ def test_all_methods_pass_each_benchmark(benchmark_id):
         assert result.absolute_residual <= 1e-8
 
 
-def test_each_benchmark_contains_all_five_methods():
+def test_each_benchmark_contains_all_six_methods():
     for report in run_all_benchmarks():
         assert {item.method for item in report.method_results} == EXPECTED_METHODS
 
@@ -157,7 +158,7 @@ def test_execution_error_does_not_stop_other_methods(monkeypatch):
     assert bisection_result.status == "execution_error"
     assert "simulated solver failure" in bisection_result.error
 
-    # The other four solvers must still execute successfully.
+    # The other five solvers must still execute successfully.
     assert all(item.passed for item in report.method_results[1:])
 
 

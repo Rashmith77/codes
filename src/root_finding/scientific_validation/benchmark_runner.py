@@ -8,6 +8,7 @@ from src.root_finding.regula_falsi import regula_falsi
 from src.root_finding.fixed_point import fixed_point
 from src.root_finding.newton_raphson import newton_raphson
 from src.root_finding.secant import secant
+from src.root_finding.brent import brent
 
 from .benchmarks import get_benchmark, list_benchmarks
 
@@ -79,7 +80,7 @@ def run_benchmark(
     rel_tol=1e-12,
     max_iterations=1000,
 ):
-    """Run all five root-finding methods on one benchmark."""
+    """Run all six root-finding methods on one benchmark."""
 
     for name, value in (
         ("root_tolerance", root_tolerance),
@@ -159,6 +160,16 @@ def run_benchmark(
                 abs_tol=abs_tol,
                 rel_tol=rel_tol,
                 residual_tol=residual_tolerance,
+                max_iterations=max_iterations,
+            ),
+        ),
+        (
+            "Brent",
+            lambda: brent(
+                function,
+                *benchmark.interval,
+                abs_tol=abs_tol,
+                rel_tol=rel_tol,
                 max_iterations=max_iterations,
             ),
         ),
