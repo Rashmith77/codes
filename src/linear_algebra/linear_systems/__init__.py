@@ -15,6 +15,13 @@ from src.linear_algebra.linear_systems.lu_solver import (
     lu_solve_from_factors,
 )
 
+from src.linear_algebra.linear_systems.qr_solver import (
+    qr_solve,
+    qr_least_squares,
+    qr_solve_multiple,
+    qr_solve_from_factors,
+)
+
 from src.linear_algebra.linear_systems.system_analysis import (
     classify_linear_system,
 )
@@ -29,6 +36,10 @@ from src.linear_algebra.linear_systems.stable_norms import (
 )
 
 __all__ = [
+    "qr_solve_from_factors",
+    "qr_solve_multiple",
+    "qr_least_squares",
+    "qr_solve",
     "cholesky_solve_from_factor",
     "cholesky_solve_multiple",
     "cholesky_solve",
