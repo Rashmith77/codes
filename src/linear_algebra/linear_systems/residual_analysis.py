@@ -1,8 +1,8 @@
 """
 Residual and backward-error analysis for linear systems.
 
-Provides reusable numerical diagnostics for computed solutions
-of A x = b, including overflow-resistant norm calculations.
+Supports square and rectangular systems, with either a single
+right-hand side or multiple right-hand sides.
 """
 
 import numpy as np
@@ -23,20 +23,15 @@ def _stable_backward_error(
     rhs_norm,
 ):
     """
-    Evaluate normwise backward error without forming a large product.
+    Calculate normwise backward error using logarithmic scaling.
 
-    The denominator is:
-
-        ||A||_2 ||x||_2 + ||b||_2
-
-    Logarithmic scaling avoids overflow in the product and sum.
+    eta = ||Ax - b||_2 /
+          (||A||_2 ||x||_2 + ||b||_2)
     """
 
     if residual_norm == 0.0:
         return 0.0
 
-    # Represent zero denominator terms as negative infinity in
-    # logarithmic space.
     log_product = (
         np.log(matrix_norm) + np.log(solution_norm)
         if matrix_norm > 0.0 and solution_norm > 0.0
@@ -51,12 +46,10 @@ def _stable_backward_error(
 
     largest_log = max(log_product, log_rhs)
 
-    # If both denominator terms are zero, no finite denominator exists.
     if largest_log == -np.inf:
         return float(np.inf)
 
-    # Stable log-sum-exp calculation:
-    # log(exp(a) + exp(b)).
+    # Stable log-sum-exp calculation prevents denominator overflow.
     log_denominator = largest_log + np.log(
         np.exp(log_product - largest_log)
         + np.exp(log_rhs - largest_log)
@@ -64,68 +57,71 @@ def _stable_backward_error(
 
     log_error = np.log(residual_norm) - log_denominator
 
-    # A backward error smaller than the representable range
-    # may underflow to zero, which is acceptable numerically.
     with np.errstate(over="ignore", under="ignore"):
         backward_error = np.exp(log_error)
 
     return float(backward_error)
 
 
-def analyze_linear_system_residual(A, x, b):
+def _validate_solution_and_rhs(A, x, b):
     """
-    Calculate residual and normwise relative backward error.
-
-    Parameters
-    ----------
-    A : array-like
-        Square coefficient matrix.
-    x : array-like
-        Computed solution vector.
-    b : array-like
-        Original right-hand-side vector.
-
-    Returns
-    -------
-    dict
-        Residual vector, absolute residual norm, matrix and vector
-        norms, and normwise relative backward-error indicator.
-
-    Notes
-    -----
-    The backward error is:
-
-        eta = ||A x - b||_2 /
-              (||A||_2 ||x||_2 + ||b||_2)
-
-    Stable norm calculations and logarithmic denominator evaluation
-    reduce avoidable overflow and underflow.
+    Validate compatible vector or matrix solution and RHS inputs.
     """
-
-    A = validate_matrix(A, square=True)
 
     x = np.asarray(x)
     b = np.asarray(b)
 
-    if x.ndim != 1 or b.ndim != 1:
-        raise ValueError("x and b must be one-dimensional vectors.")
+    if x.ndim not in (1, 2) or b.ndim not in (1, 2):
+        raise ValueError(
+            "x and b must be vectors or two-dimensional matrices."
+        )
 
-    if x.size != A.shape[1] or b.size != A.shape[0]:
-        raise ValueError("Dimensions of A, x and b are incompatible.")
+    if x.ndim != b.ndim:
+        raise ValueError(
+            "x and b must have matching dimensions."
+        )
 
-    if x.dtype.kind not in "iufc":
-        raise ValueError("x must contain numeric values.")
+    if x.shape[0] != A.shape[1]:
+        raise ValueError(
+            "Solution dimension is incompatible with A."
+        )
 
-    if b.dtype.kind not in "iufc":
-        raise ValueError("b must contain numeric values.")
+    if b.shape[0] != A.shape[0]:
+        raise ValueError(
+            "RHS dimension is incompatible with A."
+        )
 
-    if not np.all(np.isfinite(x)):
-        raise ValueError("x must contain finite values.")
+    if x.ndim == 2:
+        if x.shape[1] == 0 or b.shape[1] == 0:
+            raise ValueError(
+                "Multiple RHS matrices must contain at least one column."
+            )
 
-    if not np.all(np.isfinite(b)):
-        raise ValueError("b must contain finite values.")
+        if x.shape[1] != b.shape[1]:
+            raise ValueError(
+                "x and b must contain the same number of columns."
+            )
 
-    # Compute the residual against the original system.
+    for name, array in (("x", x), ("b", b)):
+
+        if array.dtype.kind not in "iufc":
+            raise ValueError(
+                f"{name} must contain numeric values."
+            )
+
+        if not np.all(np.isfinite(array)):
+            raise ValueError(
+                f"{name} must contain finite values."
+            )
+
+    return x, b
+
+
+def _analyze_single_rhs(A, x, b, matrix_norm):
+    """
+    Calculate residual and backward error for one RHS vector.
+    """
+
     residual = A @ x - b
 
     if not np.all(np.isfinite(residual)):
@@ -134,11 +130,6 @@ def analyze_linear_system_residual(A, x, b):
         )
 
     residual_norm = stable_vector_norm(residual)
-
-    # The spectral norm measures the maximum amplification
-    # of a vector under multiplication by A.
-    matrix_norm = stable_matrix_spectral_norm(A)
-
     solution_norm = stable_vector_norm(x)
     rhs_norm = stable_vector_norm(b)
 
@@ -156,4 +147,64 @@ def analyze_linear_system_residual(A, x, b):
         "solution_norm_2": solution_norm,
         "rhs_norm_2": rhs_norm,
         "backward_error": backward_error,
+    }
+
+
+def analyze_linear_system_residual(A, x, b):
+    """
+    Calculate residual and normwise backward error.
+
+    A may be square or rectangular.
+
+    Vector inputs:
+        A: (m, n)
+        x: (n,)
+        b: (m,)
+
+    Multiple RHS inputs:
+        A: (m, n)
+        X: (n, k)
+        B: (m, k)
+    """
+
+    A = validate_matrix(A)
+
+    x, b = _validate_solution_and_rhs(A, x, b)
+
+    # All RHS columns share the same coefficient matrix norm.
+    matrix_norm = stable_matrix_spectral_norm(A)
+
+    if x.ndim == 1:
+        return _analyze_single_rhs(
+            A,
+            x,
+            b,
+            matrix_norm,
+        )
+
+    # Analyze every RHS independently.
+    rhs_diagnostics = []
+
+    for column in range(b.shape[1]):
+
+        diagnostics = _analyze_single_rhs(
+            A,
+            x[:, column],
+            b[:, column],
+            matrix_norm,
+        )
+
+        rhs_diagnostics.append(diagnostics)
+
+    # Preserve the complete residual matrix for inspection.
+    residual_matrix = A @ x - b
+
+    if not np.all(np.isfinite(residual_matrix)):
+        raise FloatingPointError(
+            "Residual calculation produced non-finite values."
+        )
+
+    return {
+        "residual": residual_matrix,
+        "rhs_diagnostics": rhs_diagnostics,
     }
