@@ -29,6 +29,9 @@ from src.linear_algebra.linear_systems.stable_norms import (
 )
 
 __all__ = [
+    "cholesky_solve_from_factor",
+    "cholesky_solve_multiple",
+    "cholesky_solve",
     "gaussian_elimination",
     "gauss_jordan",
     "lu_decomposition",
@@ -39,3 +42,8 @@ __all__ = [
     "stable_vector_norm",
     "stable_matrix_spectral_norm",
 ]
+from src.linear_algebra.linear_systems.cholesky_solver import (
+    cholesky_solve,
+    cholesky_solve_multiple,
+    cholesky_solve_from_factor,
+)
