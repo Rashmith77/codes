@@ -26,6 +26,14 @@ METHOD_DESCRIPTIONS = {
         "Approximates the derivative using two previous estimates "
         "and does not require an analytical derivative."
     ),
+    "Brent": (
+        "Combines bisection, secant interpolation and inverse "
+        "quadratic interpolation while maintaining a bracketing interval."
+    ),
+    "Ridder": (
+        "Uses an exponential interpolation formula with a bracketing "
+        "strategy to obtain accurate root estimates."
+    ),
 }
 
 
@@ -177,7 +185,7 @@ pre {{
 <h1>Numerical Root-Finding Analysis</h1>
 
 <p>
-Scientific comparison of five numerical methods applied to a
+Scientific comparison of seven numerical methods applied to a
 nonlinear polynomial equation.
 </p>
 
