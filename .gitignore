@@ -50,3 +50,21 @@ results/linear_algebra/figures/*.png
 
 results/linear_algebra/reports/*.html
 !results/linear_algebra/reports/linear_algebra_report_20261227_224343.html
+
+# Generated runtime logs
+/logs/*
+!/logs/.gitkeep
+
+# Generated root-finding outputs
+/results/root_finding/
+
+# Generated scientific validation outputs
+/results/scientific_validation/benchmark_report.html
+/results/scientific_validation/benchmarks.csv
+/results/scientific_validation/benchmarks.json
+/results/scientific_validation/efficiency.csv
+/results/scientific_validation/figures/
+results/scientific_validation/runs/
+
+# Temporary generated files
+*.tmp
