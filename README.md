@@ -74,6 +74,18 @@ Features:
 
 **Limitation:** This module extracts rational roots exactly. It does not claim to find every irrational or complex root.
 
+### Module 04 — Numerical Root-Finding Methods
+
+Implemented methods:
+- Bisection, Regula Falsi, and Fixed-Point Iteration.
+- Newton-Raphson and Secant.
+- Brent and Ridder.
+- Convergence and residual analysis.
+- SciPy comparisons and robustness benchmarks.
+- JSON/CSV exports, plots, and HTML reports.
+
+Validation: 35/35 standard benchmark runs passed. Robustness evaluation: 108/112 experiments passed (96.43%).
+
 ## Project Structure
 
 ```text
@@ -169,7 +181,7 @@ Run tests with detailed output:
 python -m pytest -v
 ```
 
-**Latest verified test result: 739 passed.**
+**Latest verified test result: 1,195 passed.**
 
 This result records the successful test run completed during the current development cycle.
 
